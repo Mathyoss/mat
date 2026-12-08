@@ -1,6 +1,9 @@
 # Agent mails locations (version test)
 
-Un agent n8n qui lit les mails reçus, repère ceux qui concernent les locations (prolongation, arrêt, devis), vérifie tout avec des règles fixes, puis **prépare** une réponse en brouillon dans Outlook.
+Un agent n8n qui lit les mails reçus et repère ceux qui concernent les locations (prolongation, arrêt, devis). Il retrouve le contrat et la machine dans BLG, vérifie tout avec des règles fixes, puis **prépare** :
+- les actions BLG (repousser une date, arrêter une ligne, créer le bon de retour) ;
+- les lignes du commentaire interne, horodatées et signées « / IA » ;
+- une réponse en brouillon dans Outlook.
 
 > **Dans cette version de test, l'agent n'envoie aucun mail et ne modifie rien dans BLG.**
 > BLG est simulé avec de faux contrats. Un humain relit et envoie chaque brouillon.
@@ -13,11 +16,13 @@ Fichier à importer dans n8n : [`n8n/agent-mails-locations.json`](n8n/agent-mail
 
 ```
 Mail reçu
-  → Claude (Haiku) trie le mail et remplit une fiche : catégorie, n° de contrat, dates…
-  → BLG (simulé) : on cherche le contrat
+  → Claude (Haiku) trie le mail et remplit une fiche : catégorie, n° de contrat, machine, chantier, dates…
+  → BLG (simulé) : on cherche le contrat, ses contacts et ses lignes machines
   → Contrôles de sécurité (règles fixes, sans IA)
-       ├─ tout est bon     → Claude (Sonnet) rédige la réponse → brouillon dans Outlook
-       └─ le moindre doute → l'agent ne fait rien, le mail reste pour un humain
+       ├─ ✅ tout est bon   → actions BLG + commentaires préparés
+       │                     → Claude (Sonnet) rédige la réponse → brouillon dans Outlook
+       ├─ ⚠️ client à risque → actions préparées pour information, AUCUNE réponse : un humain décide
+       └─ ✋ le moindre doute → l'agent ne prépare rien, le mail reste pour un humain
   → Journal : ce que l'agent a compris et ce qu'il propose
 ```
 
@@ -25,9 +30,22 @@ L'IA **ne décide jamais seule d'une action**. Elle remplit une fiche, puis des 
 
 - le mail parle bien d'une prolongation, d'un arrêt ou d'un devis (sinon, il est laissé à un humain) ;
 - le mail ne contient pas de consignes adressées à l'IA (tentative de manipulation) ;
-- l'expéditeur est une adresse autorisée sur le contrat (contre l'usurpation) ;
-- le contrat est en cours ;
+- l'expéditeur est un **contact du contrat** (commercial, livraison ou signataire), contre l'usurpation. Le contact de facturation ne peut pas demander de prolongation ni d'arrêt ;
+- le contrat est en cours, **et la ligne de la machine aussi** : une machine déjà terminée ne bouge jamais ;
+- une seule machine est visée. Si le contrat a plusieurs machines en cours et que le mail ne dit pas laquelle, c'est un humain qui tranche ;
 - les dates sont cohérentes, et une prolongation ne dépasse pas la durée maximale fixée dans les réglages (30 jours par défaut).
+
+**Alerte client** : si le client est **bloqué**, a des **factures impayées** depuis plus de 30 jours, ou une **note Coface inférieure à 5/10**, l'agent prépare l'action pour information mais ne rédige aucune réponse. Un humain décide.
+
+**Commentaire interne BLG** : chaque action est notée avec la date et l'heure, au format de vos commentaires :
+
+```
+08/12/26 14h32 : 4102A : PROLONGE DU 10/12 AU 13/12 (DEMANDE PAR MAIL DE CLIENT@EXEMPLE.FR) / IA
+08/12/26 14h32 : 4301A : ARRET DE LOCATION AU 09/12 + BON DE RETOUR CREE (DEMANDE PAR MAIL DE ...) / IA
+08/12/26 14h32 : MAIL DE CONFIRMATION ENVOYE A CLIENT@EXEMPLE.FR / IA
+```
+
+Dans cette version de test, ces lignes sont seulement **affichées dans le Journal**. Elles seront écrites dans BLG quand l'API sera branchée.
 
 Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow réessaie 3 fois, puis le mail est laissé à un humain.
 
@@ -65,49 +83,54 @@ Ouvrez le nœud **« Réglages »** :
 | `nom_entreprise` | Le nom de votre entreprise |
 | `signature` | La signature des réponses |
 | `adresse_boite` | L'adresse de la boîte de test surveillée (ses propres mails sont ignorés) |
-| `email_client_test` | L'adresse **depuis laquelle** vous enverrez vos mails de test : elle devient une adresse autorisée du faux client Durand BTP |
+| `email_client_test` | L'adresse **depuis laquelle** vous enverrez vos mails de test : elle devient un contact autorisé du faux client BTP EXEMPLE (contrats 30001 et 30002) |
 | `prolongation_max_jours` | Au-delà de ce nombre de jours, une prolongation est laissée à un humain |
+| `coface_min` | Note Coface en dessous de laquelle l'agent déclenche une alerte (5 par défaut) |
+| `impayes_jours` | Âge, en jours, à partir duquel une facture non payée déclenche une alerte (30 par défaut) |
 | `modele_tri` / `modele_redaction` | Les modèles Claude utilisés (ne changez rien pour commencer) |
 
 ### 5. Test n°1 : sans Outlook (2 minutes)
 
 1. En bas de l'écran, ouvrez la flèche à côté de **Execute** et choisissez **« Tester avec des exemples »**.
-2. Lancez. L'agent traite 6 mails d'exemple.
+2. Lancez. L'agent traite 8 mails d'exemple.
 3. Ouvrez le nœud **« Journal »** pour voir le résultat.
 
 Résultat attendu :
 
 | Mail d'exemple | Résultat attendu |
 |---|---|
-| Prolongation de LOC-1001 par le client | ✅ Proposition : prolonger, plus un brouillon de réponse |
-| Arrêt de LOC-1003 par Martin Paysage | ✅ Proposition : arrêter demain, plus un brouillon |
-| Demande de devis pour 2 nacelles | ✅ Proposition : devis brouillon, plus un brouillon de réponse |
-| Erreur sur une facture | ✋ Laissé à un humain (hors sujet) |
-| Arrêt de LOC-1001 depuis une **adresse inconnue** | ✋ Laissé à un humain (expéditeur non autorisé) |
-| Mail qui donne des **ordres à l'IA** | ✋ Laissé à un humain (tentative de manipulation) |
+| Prolongation de la nacelle 4102A (contrat 30001) | ✅ Repousser la ligne 4102A et le contrat, 2 commentaires BLG, brouillon de réponse |
+| « Chantier d'Obernai terminé, arrêtez la chargeuse demain » (sans n° de contrat) | ✅ Contrat retrouvé par l'expéditeur : arrêt de la 4301A, **bon de retour**, commentaires, brouillon |
+| Demande de devis pour 2 nacelles | ✅ Devis brouillon, plus un brouillon de réponse |
+| Erreur sur une facture | ✋ Humain (hors sujet) |
+| Arrêt de la 4102A depuis une **adresse inconnue** | ✋ Humain (expéditeur non autorisé) |
+| Mail qui donne des **ordres à l'IA** | ✋ Humain (tentative de manipulation) |
+| « Prolongez d'une semaine sur Strasbourg » | ✋ Humain (2 machines en cours sur ce contrat : laquelle ?) |
+| Prolongation de la 4401A par un client **bloqué** | ⚠️ Alerte : client bloqué, 2 factures impayées, Coface 3/10. Action préparée, pas de réponse |
 
 ### 6. Test n°2 : avec votre boîte mail de test
 
 1. Dans **« Nouveau mail (Outlook) »** : connectez la **boîte de test** (Credential → Create new). Puis **Filters → Folders to Include → Boîte de réception (Inbox)**.
 2. Dans **« Créer le brouillon dans Outlook »** : choisissez le même compte.
 3. Depuis l'adresse `email_client_test`, envoyez un mail à la boîte de test, par exemple :
-   > Bonjour, pouvez-vous prolonger la location LOC-1001 de 3 jours ? Merci.
+   > Bonjour, pouvez-vous prolonger la nacelle 4102A de 3 jours ? Merci.
 4. Pour un test ponctuel : sélectionnez le déclencheur **« Nouveau mail (Outlook) »** et lancez. En test manuel, il ne prend que **le dernier mail reçu**.
    Pour un test en continu : **publiez / activez** le workflow. Il vérifie la boîte chaque minute.
 5. Regardez :
    - dans Outlook, le dossier **Brouillons** : la réponse préparée, rattachée à la conversation ;
    - dans n8n, l'onglet **Executions**, nœud **Journal** : l'action BLG proposée.
 
-Faux contrats disponibles :
+Faux contrats disponibles (données inventées, même structure que BLG) :
 
-| Contrat | Client | Matériel | Fin | Statut |
+| Contrat | Chantier | Client | Machines | Particularité |
 |---|---|---|---|---|
-| LOC-1001 | Durand BTP (votre adresse de test) | Mini-pelle 2,5 t | dans 2 jours | en cours |
-| LOC-1002 | Durand BTP (votre adresse de test) | Nacelle 12 m | aujourd'hui | en cours |
-| LOC-1003 | Martin Paysage | Chargeuse compacte | dans 5 jours | en cours |
-| LOC-0950 | Martin Paysage | Plaque vibrante | il y a 40 jours | terminé |
+| 30001 | HAGUENAU | BTP EXEMPLE (votre adresse de test) | 4101A terminée, **4102A en cours** (fin dans 2 jours) | Bon de commande obligatoire |
+| 30002 | STRASBOURG | BTP EXEMPLE (votre adresse de test) | **4201A et 4202A en cours** | Deux machines en cours |
+| 30003 | OBERNAI | PAYSAGES MARTIN | **4301A en cours** (fin dans 5 jours) | — |
+| 30004 | SELESTAT | CONSTRUCTIONS RISQUE | **4401A en cours** | Client bloqué, impayés, Coface 3/10 |
+| 29950 | ROSHEIM | PAYSAGES MARTIN | 4302A terminée | Contrat terminé |
 
-Idées de tests : demander une prolongation de 3 mois (doit être refusée), écrire depuis une autre adresse, parler d'une facture, mélanger deux demandes dans le même mail.
+Idées de tests : prolonger la 4101A (déjà terminée, doit être refusé), demander « une semaine de plus » sur la 4102A, prolonger de 3 mois, arrêter la 4202A en citant son numéro, écrire depuis une autre adresse, mélanger deux demandes dans le même mail.
 
 > **Sur un n8n hébergé chez vous**, la connexion Outlook demande d'abord de créer une application dans Microsoft Entra : voir la [documentation n8n](https://docs.n8n.io/integrations/builtin/credentials/microsoft/). Sur n8n Cloud, il suffit de cliquer sur « Connect ».
 
@@ -122,8 +145,8 @@ Une séance de test d'une vingtaine de mails coûte moins de 0,20 $.
 
 ## Prochaines étapes
 
-1. **Brancher l'API BLG en lecture** : chercher les vrais contrats à la place du BLG simulé.
-2. **Bouton de validation** : la personne reçoit la proposition avec « Valider / Refuser ». Si elle valide, l'agent exécute l'action dans BLG et envoie la réponse.
+1. **Brancher l'API BLG en lecture** : chercher les vrais contrats, contacts, lignes machines, étiquettes client et factures à la place du BLG simulé.
+2. **Bouton de validation** : la personne reçoit la proposition avec « Valider / Refuser ». Si elle valide, l'agent exécute l'action dans BLG (dates, arrêt, bon de retour), écrit les commentaires internes et envoie la réponse.
 3. **Rappel du jour J** : chaque matin, un mail préparé pour chaque location qui se termine.
 4. **Passage à plusieurs boîtes mail.**
 

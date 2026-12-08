@@ -28,7 +28,14 @@ Dans le doute, choisis « autre ».
 
 Confiance : « haute » seulement si la demande est explicite et sans ambiguïté ; sinon « moyenne » ou « faible ».
 
-Extraction : recopie uniquement ce qui est écrit dans l'e-mail, n'invente rien. Laisse une chaîne vide quand l'information est absente ou ne concerne pas la catégorie. Écris les dates au format AAAA-MM-JJ en t'aidant de la date du jour pour les dates relatives (« demain », « vendredi prochain »). Recopie le numéro de contrat tel qu'il est écrit. Le résumé tient en une phrase.`;
+Extraction : recopie uniquement ce qui est écrit dans l'e-mail, n'invente rien. Laisse une chaîne vide quand l'information est absente ou ne concerne pas la catégorie.
+- numero_contrat : le numéro de contrat s'il est cité (par exemple « 22926 » ou « #22926 »).
+- numero_machine : le numéro de parc de la machine s'il est cité (par exemple « 3244A »).
+- chantier : le nom du chantier ou de la ville du chantier s'il est cité.
+- nouvelle_date_fin : la nouvelle date de fin demandée, si le client donne une date.
+- prolongation_jours : si le client demande une durée (« une semaine de plus », « 3 jours »), le nombre de jours en chiffres (par exemple « 7 ») ; sinon vide.
+- date_arret : la date d'arrêt demandée.
+Écris les dates au format AAAA-MM-JJ en t'aidant de la date du jour pour les dates relatives (« demain », « vendredi prochain »). Le résumé tient en une phrase.`;
 
 const texteVide = { type: 'string' };
 const SCHEMA = {
@@ -40,7 +47,10 @@ const SCHEMA = {
     resume: texteVide,
     nom_contact: texteVide,
     numero_contrat: texteVide,
+    numero_machine: texteVide,
+    chantier: texteVide,
     nouvelle_date_fin: texteVide,
+    prolongation_jours: texteVide,
     date_arret: texteVide,
     devis: {
       type: 'object',
@@ -64,7 +74,10 @@ const SCHEMA = {
     'resume',
     'nom_contact',
     'numero_contrat',
+    'numero_machine',
+    'chantier',
     'nouvelle_date_fin',
+    'prolongation_jours',
     'date_arret',
     'devis',
   ],

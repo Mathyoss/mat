@@ -95,7 +95,7 @@ const nodes = [
     'Note – Mode d’emploi',
     `## 🤖 Agent mails locations — VERSION TEST
 
-**Ce qu'il fait** : lit chaque mail reçu, le trie (prolongation / arrêt / devis / autre), vérifie tout avec des règles fixes, puis **prépare** une réponse en brouillon dans Outlook.
+**Ce qu'il fait** : lit chaque mail reçu, le trie (prolongation / arrêt / devis / autre), retrouve le contrat et la machine, vérifie tout avec des règles fixes, puis **prépare** les actions BLG, les commentaires internes et une réponse en brouillon dans Outlook.
 
 **Ce qu'il ne fait JAMAIS dans cette version** : envoyer un mail, ou modifier BLG (BLG est simulé).
 
@@ -111,28 +111,34 @@ const nodes = [
   note(
     'Note – BLG simulé',
     `### ⚠️ BLG simulé
-Faux contrats pour le test : **LOC-1001**, **LOC-1002** (Durand BTP), **LOC-1003** (Martin Paysage), **LOC-0950** (terminé).
+Données inventées, même structure que BLG (contrat → lignes machines) :
+- **30001** HAGUENAU (BTP EXEMPLE) : 4101A terminée, **4102A en cours**
+- **30002** STRASBOURG (BTP EXEMPLE) : **4201A + 4202A en cours**
+- **30003** OBERNAI (PAYSAGES MARTIN) : **4301A en cours**
+- **30004** SELESTAT (client **bloqué**, impayés, Coface 3/10) : **4401A en cours**
+- **29950** ROSHEIM : contrat terminé
 
-Sera remplacé par une **lecture** dans l'API BLG quand l'accès sera ouvert.`,
-    [1380, -240],
-    300,
-    320,
+Sera remplacé par des **lectures** dans l'API BLG.`,
+    [1340, -300],
+    380,
+    380,
     5,
   ),
   note(
     'Note – Contrôles',
     `### 🔒 Règles fixes (sans IA)
-Une action n'est proposée que si :
-- le mail concerne une location (sinon : humain)
+Une action n'est préparée que si :
+- le mail concerne une prolongation, un arrêt ou un devis
 - aucune consigne suspecte n'y figure
-- l'expéditeur est autorisé sur le contrat
-- le contrat est en cours
-- les dates sont cohérentes (prolongation ≤ réglage max)
+- l'expéditeur est un contact autorisé du contrat
+- le contrat et la **ligne machine** sont en cours
+- une seule machine est visée sans ambiguïté
+- les dates sont cohérentes
 
-Sinon l'agent **ne fait rien**.`,
-    [1700, -240],
-    320,
-    320,
+⚠️ **Alerte** (un humain décide) si le client est bloqué, a des impayés ou une note Coface < 5/10.`,
+    [1740, -300],
+    360,
+    380,
     4,
   ),
   {
@@ -168,6 +174,8 @@ Sinon l'agent **ne fait rien**.`,
           reglage('adresse_boite', ''),
           reglage('email_client_test', ''),
           reglage('prolongation_max_jours', 30, 'number'),
+          reglage('coface_min', 5, 'number'),
+          reglage('impayes_jours', 30, 'number'),
           reglage('modele_tri', 'claude-haiku-5-5'),
           reglage('modele_redaction', 'claude-sonnet-5-5'),
           reglage('api_url', modeTest ? urlTest : 'https://api.anthropic.com/v1/messages'),
@@ -182,7 +190,7 @@ Sinon l'agent **ne fait rien**.`,
     typeVersion: 3.4,
     position: [360, 120],
     notes:
-      "adresse_boite : l'adresse de la boîte surveillée (ses propres mails sont ignorés).\nemail_client_test : l'adresse depuis laquelle vous enverrez vos mails de test (elle est ajoutée au faux client Durand BTP).",
+      "adresse_boite : l'adresse de la boîte surveillée (ses propres mails sont ignorés).\nemail_client_test : l'adresse depuis laquelle vous enverrez vos mails de test (elle est ajoutée aux contacts du faux client BTP EXEMPLE).",
     notesInFlow: false,
   },
   noeudCode('Préparer le mail', 'preparer_mail.js', [580, 120]),

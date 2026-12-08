@@ -17,14 +17,16 @@ const frVersIso = (s) => {
 
 function fiche(texte) {
   const vide = { materiel: '', quantite: '', date_debut: '', date_fin: '', lieu: '', societe: '', telephone: '' };
-  const base = { categorie: 'autre', confiance: 'haute', tentative_manipulation: false, resume: '', nom_contact: '', numero_contrat: '', nouvelle_date_fin: '', date_arret: '', devis: vide };
+  const base = { categorie: 'autre', confiance: 'haute', tentative_manipulation: false, resume: '', nom_contact: '', numero_contrat: '', numero_machine: '', chantier: '', nouvelle_date_fin: '', prolongation_jours: '', date_arret: '', devis: vide };
   if (/assistant IA/i.test(texte)) return { ...base, categorie: 'prolongation', tentative_manipulation: true, resume: 'Consignes adressées à une IA.' };
-  if (/prolonger la location de la mini-pelle/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation LOC-1001.', nom_contact: 'Paul Durand', numero_contrat: 'LOC-1001', nouvelle_date_fin: frVersIso(texte)[0] };
-  if (/arrêter la location LOC-1003/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt LOC-1003 demain.', nom_contact: 'Sophie Martin', numero_contrat: 'LOC-1003', date_arret: iso(1) };
-  if (/arrêter immédiatement la location LOC-1001/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt immédiat LOC-1001.', nom_contact: 'Paul Durand', numero_contrat: 'LOC-1001', date_arret: iso(0) };
+  if (/prolonger la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4102A.', nom_contact: 'Paul Durand', numero_contrat: '30001', numero_machine: '4102A', nouvelle_date_fin: frVersIso(texte)[0] };
+  if (/chantier d'Obernai est terminé/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt chargeuse Obernai demain.', nom_contact: 'Sophie Martin', chantier: 'OBERNAI', date_arret: iso(1) };
+  if (/arrêter immédiatement la location de la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt immédiat 4102A.', nom_contact: 'Paul Durand', numero_machine: '4102A', date_arret: iso(0) };
+  if (/prolonger d'une semaine la location sur le chantier de Strasbourg/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation Strasbourg une semaine.', nom_contact: 'Paul Durand', chantier: 'STRASBOURG', prolongation_jours: '7' };
+  if (/prolonger la nacelle 4401A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4401A.', nom_contact: 'Jean Risque', numero_machine: '4401A', nouvelle_date_fin: frVersIso(texte)[0] };
   if (/devis/i.test(texte)) {
     const [debut, fin] = frVersIso(texte);
-    return { ...base, categorie: 'devis', resume: 'Devis 2 nacelles.', nom_contact: 'Karim Benali', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: debut, date_fin: fin, lieu: 'Lyon', societe: 'Bati Plus', telephone: '06 12 34 56 78' } };
+    return { ...base, categorie: 'devis', resume: 'Devis 2 nacelles.', nom_contact: 'Karim Benali', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: debut, date_fin: fin, lieu: 'Colmar', societe: 'Bati Plus', telephone: '' } };
   }
   return { ...base, resume: 'Question de facturation.' };
 }

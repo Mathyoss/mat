@@ -23,6 +23,13 @@ if (mail.source === 'outlook' && mail.id) {
   memoire.mails_traites = [...(memoire.mails_traites || []), mail.id].slice(-2000);
 }
 
+const LIBELLES = {
+  proposition: '✅ Proposition prête : à valider par un humain',
+  alerte: '⚠️ ALERTE CLIENT : demande valable, mais un humain doit décider (aucune réponse préparée)',
+  humain: "✋ Laissé à un humain : l'agent n'a rien préparé",
+};
+const liste = (t) => (t && t.length ? t.map((x) => `• ${x}`).join('\n') : '—');
+
 return {
   json: {
     'Reçu le': mail.recu_le,
@@ -31,12 +38,13 @@ return {
     'Catégorie': analyse.categorie || '—',
     Confiance: analyse.confiance || '—',
     'Résumé': analyse.resume || '—',
-    'Décision':
-      decision.statut === 'proposition'
-        ? '✅ Proposition prête : à valider par un humain'
-        : "✋ Laissé à un humain : l'agent n'a rien fait",
+    'Décision': LIBELLES[decision.statut] || LIBELLES.humain,
     Raisons: (decision.raisons || []).join(' | ') || '—',
-    'Action BLG proposée (non exécutée)': decision.statut === 'proposition' ? decision.action_texte : '—',
+    Alertes: liste(decision.alertes),
+    Contrat: decision.contrat ? `${decision.contrat.numero} – ${decision.contrat.titre} – ${decision.contrat.client}` : '—',
+    Machine: decision.machine || '—',
+    'Actions BLG proposées (non exécutées)': liste(decision.actions),
+    'Commentaires internes BLG à ajouter': liste(decision.commentaires),
     'Brouillon de réponse': brouillon || '—',
     Outlook: etatOutlook,
     Source: mail.source,
