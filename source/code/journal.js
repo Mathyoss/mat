@@ -25,7 +25,7 @@ if (mail.source === 'outlook' && mail.id) {
 
 const LIBELLES = {
   proposition: '✅ Proposition prête : à valider par un humain',
-  alerte: '⚠️ ALERTE CLIENT : demande valable, mais un humain doit décider (aucune réponse préparée)',
+  alerte: "⚠️ ALERTE CLIENT : un humain doit décider. Rien n'est fait ; le brouillon n'est à envoyer que si vous validez",
   humain: "✋ Laissé à un humain : l'agent n'a rien préparé",
 };
 const liste = (t) => (t && t.length ? t.map((x) => `• ${x}`).join('\n') : '—');

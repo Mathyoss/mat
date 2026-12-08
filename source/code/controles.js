@@ -2,7 +2,7 @@
 // Trois issues possibles :
 //   ✅ proposition : tout est bon, l'action est préparée et une réponse sera rédigée ;
 //   ⚠️ alerte      : la demande est valable, mais le client est à risque (bloqué, impayés, Coface) :
-//                    l'action est préparée pour information, aucune réponse n'est rédigée ;
+//                    l'action et la réponse sont préparées, mais un humain décide avant tout ;
 //   ✋ humain      : hors sujet, doute ou problème de sécurité : l'agent ne prépare rien.
 
 const R = $('Réglages').first().json;
@@ -93,6 +93,7 @@ function trouverLigne(c) {
 }
 
 // 3. Alertes client : l'action reste préparée, mais c'est un humain qui décide.
+//    (La note Coface n'existe que sur certaines fiches : sans note, pas de contrôle Coface.)
 function verifierClient(c) {
   const cl = c.client;
   if (cl.etiquettes.includes('Bloqué')) alertes.push(`Client ${cl.nom} BLOQUÉ dans BLG`);
@@ -104,6 +105,15 @@ function verifierClient(c) {
   if (typeof cl.note_coface === 'number' && cl.note_coface < COFACE_MIN) {
     alertes.push(`Note Coface ${cl.note_coface}/10 (minimum ${COFACE_MIN}/10)`);
   }
+}
+
+// 4. Faut-il demander au client de payer dès la prolongation ?
+//    Oui pour un client à risque (alerte) ou portant l'étiquette « Paiement par avance ».
+function motifsPaiement(c) {
+  const motifs = [];
+  if (c.client.etiquettes.some((e) => e.toLowerCase() === 'paiement par avance')) motifs.push('client « Paiement par avance »');
+  if (alertes.length) motifs.push('alerte client');
+  return motifs;
 }
 
 if (analyse.erreur) {
@@ -170,12 +180,19 @@ if (analyse.erreur) {
 
     if (actions.length) {
       verifierClient(contrat);
+      const motifs = analyse.categorie === 'prolongation' ? motifsPaiement(contrat) : [];
+      if (motifs.length) {
+        actions.push(`Demander au client le paiement immédiat de la prolongation (${motifs.join(', ')})`);
+        commentaires = commentaires.map((c) => c.replace(' / IA', ' – PAIEMENT IMMEDIAT DEMANDE / IA'));
+        faits.push(`Paiement : ajoute cette phrase, telle quelle, dans la réponse : « ${R.phrase_paiement} »`);
+      }
+      commentaires.push(`${h} : MAIL DE CONFIRMATION ENVOYE A ${mail.de.toUpperCase()} / IA`);
       if (alertes.length) {
         const demande = analyse.categorie === 'prolongation' ? 'PROLONGATION' : 'ARRET';
-        commentaires = [`${h} : MAIL DE ${mail.de.toUpperCase()} : DEMANDE ${demande} ${m.parc} – NON TRAITE, ${alertes.length > 1 ? 'ALERTES' : 'ALERTE'} CLIENT, TRANSMIS A UN HUMAIN / IA`];
-        faits = [];
-      } else {
-        commentaires.push(`${h} : MAIL DE CONFIRMATION ENVOYE A ${mail.de.toUpperCase()} / IA`);
+        commentaires = [
+          `${h} : MAIL DE ${mail.de.toUpperCase()} : DEMANDE ${demande} ${m.parc} – EN ATTENTE DE VALIDATION (ALERTE CLIENT) / IA`,
+          ...commentaires.map((c) => `(si validé) ${c}`),
+        ];
       }
     }
   }
@@ -211,7 +228,7 @@ const decision = {
   alertes,
   actions: statut === 'humain' ? [] : actions,
   commentaires: statut === 'humain' ? [] : commentaires,
-  faits: statut === 'proposition' ? faits : [],
+  faits: statut === 'humain' ? [] : faits,
   contrat: contrat ? { numero: contrat.numero, titre: contrat.titre, client: `${contrat.client.nom} (${contrat.client.code})` } : null,
   machine: ligne ? `${ligne.machine.parc} – ${ligne.machine.modele} – n° série ${ligne.machine.serie}` : null,
 };

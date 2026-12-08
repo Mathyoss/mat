@@ -116,12 +116,13 @@ Données inventées, même structure que BLG (contrat → lignes machines) :
 - **30002** STRASBOURG (BTP EXEMPLE) : **4201A + 4202A en cours**
 - **30003** OBERNAI (PAYSAGES MARTIN) : **4301A en cours**
 - **30004** SELESTAT (client **bloqué**, impayés, Coface 3/10) : **4401A en cours**
+- **30005** MOLSHEIM (client « **Paiement par avance** ») : **4501A en cours**
 - **29950** ROSHEIM : contrat terminé
 
 Sera remplacé par des **lectures** dans l'API BLG.`,
-    [1340, -300],
+    [1340, -320],
     380,
-    380,
+    400,
     5,
   ),
   note(
@@ -135,10 +136,12 @@ Une action n'est préparée que si :
 - une seule machine est visée sans ambiguïté
 - les dates sont cohérentes
 
-⚠️ **Alerte** (un humain décide) si le client est bloqué, a des impayés ou une note Coface < 5/10.`,
-    [1740, -300],
+⚠️ **Alerte** (un humain décide) si le client est bloqué, a des impayés ou une note Coface < 5/10.
+
+💶 **Paiement immédiat demandé** à la prolongation pour ces clients et pour l'étiquette « Paiement par avance ».`,
+    [1740, -320],
     360,
-    380,
+    400,
     4,
   ),
   {
@@ -176,6 +179,7 @@ Une action n'est préparée que si :
           reglage('prolongation_max_jours', 30, 'number'),
           reglage('coface_min', 5, 'number'),
           reglage('impayes_jours', 30, 'number'),
+          reglage('phrase_paiement', 'Merci de bien vouloir procéder au règlement de cette prolongation dès réception de notre facture.'),
           reglage('modele_tri', 'claude-haiku-5-5'),
           reglage('modele_redaction', 'claude-sonnet-5-5'),
           reglage('api_url', modeTest ? urlTest : 'https://api.anthropic.com/v1/messages'),
@@ -199,7 +203,7 @@ Une action n'est préparée que si :
   noeudCode('Lire la décision IA', 'lire_tri.js', [1240, 120], true),
   noeudCode('BLG (simulé) – Trouver le contrat', 'blg_simule.js', [1460, 120], true),
   noeudCode('Contrôles de sécurité', 'controles.js', [1780, 120], true),
-  noeudSi('Action proposée ?', '={{ $json.decision.statut }}', { type: 'string', operation: 'equals' }, 'proposition', [2000, 120]),
+  noeudSi('Réponse à préparer ?', '={{ $json.decision.statut }}', { type: 'string', operation: 'notEquals' }, 'humain', [2000, 120]),
   noeudCode('Préparer la demande de réponse', 'demande_redaction.js', [2220, 0], true),
   noeudClaude('IA – Rédiger la réponse', [2440, 0]),
   noeudCode('Lire le brouillon', 'lire_brouillon.js', [2660, 0], true),
@@ -217,7 +221,10 @@ Une action n'est préparée que si :
       messageId: { __rl: true, mode: 'id', value: '={{ $json.mail.id }}' },
       replyToSenderOnly: true,
       message: '={{ $json.brouillon }}',
-      additionalFields: { bodyContentType: 'Text' },
+      additionalFields: {
+        bodyContentType: 'Text',
+        subject: "={{ ($json.decision.statut === 'alerte' ? '[ALERTE CLIENT - A VALIDER] ' : '') + 'RE: ' + $json.mail.objet }}",
+      },
       options: { saveAsDraft: true },
     },
     id: uuid('Créer le brouillon dans Outlook'),
@@ -241,8 +248,8 @@ const connections = {
   'IA – Trier et extraire': { main: [[lien('Lire la décision IA')]] },
   'Lire la décision IA': { main: [[lien('BLG (simulé) – Trouver le contrat')]] },
   'BLG (simulé) – Trouver le contrat': { main: [[lien('Contrôles de sécurité')]] },
-  'Contrôles de sécurité': { main: [[lien('Action proposée ?')]] },
-  'Action proposée ?': { main: [[lien('Préparer la demande de réponse')], [lien('Journal')]] },
+  'Contrôles de sécurité': { main: [[lien('Réponse à préparer ?')]] },
+  'Réponse à préparer ?': { main: [[lien('Préparer la demande de réponse')], [lien('Journal')]] },
   'Préparer la demande de réponse': { main: [[lien('IA – Rédiger la réponse')]] },
   'IA – Rédiger la réponse': { main: [[lien('Lire le brouillon')]] },
   'Lire le brouillon': { main: [[lien('Mail Outlook avec brouillon ?')]] },

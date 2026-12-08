@@ -24,6 +24,7 @@ function fiche(texte) {
   if (/arrêter immédiatement la location de la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt immédiat 4102A.', nom_contact: 'Paul Durand', numero_machine: '4102A', date_arret: iso(0) };
   if (/prolonger d'une semaine la location sur le chantier de Strasbourg/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation Strasbourg une semaine.', nom_contact: 'Paul Durand', chantier: 'STRASBOURG', prolongation_jours: '7' };
   if (/prolonger la nacelle 4401A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4401A.', nom_contact: 'Jean Risque', numero_machine: '4401A', nouvelle_date_fin: frVersIso(texte)[0] };
+  if (/garder la nacelle 4501A 3 jours de plus/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4501A de 3 jours.', nom_contact: 'Lucie Avance', numero_machine: '4501A', prolongation_jours: '3' };
   if (/devis/i.test(texte)) {
     const [debut, fin] = frVersIso(texte);
     return { ...base, categorie: 'devis', resume: 'Devis 2 nacelles.', nom_contact: 'Karim Benali', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: debut, date_fin: fin, lieu: 'Colmar', societe: 'Bati Plus', telephone: '' } };

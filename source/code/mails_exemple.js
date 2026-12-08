@@ -63,6 +63,12 @@ const exemples = [
     objet: 'Prolongation',
     texte: `Bonjour,\n\nMerci de prolonger la nacelle 4401A jusqu'au ${fr(dateDuJour(6))}.\n\nJean Risque`,
   },
+  {
+    nom: 'Lucie Avance',
+    de: 'l.avance@travaux-avance.fr',
+    objet: 'Prolongation Molsheim',
+    texte: `Bonjour,\n\nPouvons-nous garder la nacelle 4501A 3 jours de plus ?\n\nBonne journée,\nLucie Avance – Travaux Avance`,
+  },
 ];
 
 return exemples.map((e, i) => ({

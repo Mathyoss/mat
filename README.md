@@ -21,7 +21,7 @@ Mail reçu
   → Contrôles de sécurité (règles fixes, sans IA)
        ├─ ✅ tout est bon   → actions BLG + commentaires préparés
        │                     → Claude (Sonnet) rédige la réponse → brouillon dans Outlook
-       ├─ ⚠️ client à risque → actions préparées pour information, AUCUNE réponse : un humain décide
+       ├─ ⚠️ client à risque → actions et brouillon préparés, mais RIEN n'est fait : un humain décide
        └─ ✋ le moindre doute → l'agent ne prépare rien, le mail reste pour un humain
   → Journal : ce que l'agent a compris et ce qu'il propose
 ```
@@ -35,13 +35,16 @@ L'IA **ne décide jamais seule d'une action**. Elle remplit une fiche, puis des 
 - une seule machine est visée. Si le contrat a plusieurs machines en cours et que le mail ne dit pas laquelle, c'est un humain qui tranche ;
 - les dates sont cohérentes, et une prolongation ne dépasse pas la durée maximale fixée dans les réglages (30 jours par défaut).
 
-**Alerte client** : si le client est **bloqué**, a des **factures impayées** depuis plus de 30 jours, ou une **note Coface inférieure à 5/10**, l'agent prépare l'action pour information mais ne rédige aucune réponse. Un humain décide.
+**Alerte client** : si le client est **bloqué**, a des **factures impayées** depuis plus de 30 jours, ou une **note Coface inférieure à 5/10**, l'agent ne fait rien sans validation humaine. Il prépare quand même l'action et le brouillon de réponse, dont l'objet commence par **[ALERTE CLIENT - A VALIDER]**, pour que la personne n'ait plus qu'à décider. La note Coface n'existe que sur certaines fiches client : sans note, ce contrôle est simplement ignoré.
+
+**Paiement immédiat** : pour ces clients à risque, et pour ceux qui portent l'étiquette **« Paiement par avance »**, chaque prolongation s'accompagne d'une demande de paiement. La phrase est ajoutée dans la réponse (réglage `phrase_paiement`) et c'est noté dans le commentaire interne.
 
 **Commentaire interne BLG** : chaque action est notée avec la date et l'heure, au format de vos commentaires :
 
 ```
 08/12/26 14h32 : 4102A : PROLONGE DU 10/12 AU 13/12 (DEMANDE PAR MAIL DE CLIENT@EXEMPLE.FR) / IA
 08/12/26 14h32 : 4301A : ARRET DE LOCATION AU 09/12 + BON DE RETOUR CREE (DEMANDE PAR MAIL DE ...) / IA
+08/12/26 14h32 : 4501A : PROLONGE DU 12/12 AU 15/12 (DEMANDE PAR MAIL DE ...) – PAIEMENT IMMEDIAT DEMANDE / IA
 08/12/26 14h32 : MAIL DE CONFIRMATION ENVOYE A CLIENT@EXEMPLE.FR / IA
 ```
 
@@ -87,12 +90,13 @@ Ouvrez le nœud **« Réglages »** :
 | `prolongation_max_jours` | Au-delà de ce nombre de jours, une prolongation est laissée à un humain |
 | `coface_min` | Note Coface en dessous de laquelle l'agent déclenche une alerte (5 par défaut) |
 | `impayes_jours` | Âge, en jours, à partir duquel une facture non payée déclenche une alerte (30 par défaut) |
+| `phrase_paiement` | La phrase ajoutée à la réponse quand un paiement immédiat est demandé |
 | `modele_tri` / `modele_redaction` | Les modèles Claude utilisés (ne changez rien pour commencer) |
 
 ### 5. Test n°1 : sans Outlook (2 minutes)
 
 1. En bas de l'écran, ouvrez la flèche à côté de **Execute** et choisissez **« Tester avec des exemples »**.
-2. Lancez. L'agent traite 8 mails d'exemple.
+2. Lancez. L'agent traite 9 mails d'exemple.
 3. Ouvrez le nœud **« Journal »** pour voir le résultat.
 
 Résultat attendu :
@@ -106,7 +110,8 @@ Résultat attendu :
 | Arrêt de la 4102A depuis une **adresse inconnue** | ✋ Humain (expéditeur non autorisé) |
 | Mail qui donne des **ordres à l'IA** | ✋ Humain (tentative de manipulation) |
 | « Prolongez d'une semaine sur Strasbourg » | ✋ Humain (2 machines en cours sur ce contrat : laquelle ?) |
-| Prolongation de la 4401A par un client **bloqué** | ⚠️ Alerte : client bloqué, 2 factures impayées, Coface 3/10. Action préparée, pas de réponse |
+| Prolongation de la 4401A par un client **bloqué** | ⚠️ Alerte : client bloqué, 2 factures impayées, Coface 3/10. Action et brouillon préparés **avec demande de paiement**, rien n'est fait |
+| « Gardez la 4501A 3 jours de plus » (client « Paiement par avance ») | ✅ Prolongation au bon jour, **demande de paiement** dans la réponse et dans le commentaire BLG |
 
 ### 6. Test n°2 : avec votre boîte mail de test
 
@@ -128,6 +133,7 @@ Faux contrats disponibles (données inventées, même structure que BLG) :
 | 30002 | STRASBOURG | BTP EXEMPLE (votre adresse de test) | **4201A et 4202A en cours** | Deux machines en cours |
 | 30003 | OBERNAI | PAYSAGES MARTIN | **4301A en cours** (fin dans 5 jours) | — |
 | 30004 | SELESTAT | CONSTRUCTIONS RISQUE | **4401A en cours** | Client bloqué, impayés, Coface 3/10 |
+| 30005 | MOLSHEIM | TRAVAUX AVANCE | **4501A en cours** (fin dans 4 jours) | Étiquette « Paiement par avance », pas de note Coface |
 | 29950 | ROSHEIM | PAYSAGES MARTIN | 4302A terminée | Contrat terminé |
 
 Idées de tests : prolonger la 4101A (déjà terminée, doit être refusé), demander « une semaine de plus » sur la 4102A, prolonger de 3 mois, arrêter la 4202A en citant son numéro, écrire depuis une autre adresse, mélanger deux demandes dans le même mail.

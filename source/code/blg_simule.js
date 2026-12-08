@@ -16,8 +16,10 @@ const normaliserMachine = (m) => String(m || '').toUpperCase().replace(/[^A-Z0-9
 
 const CLIENTS = {
   CL0001: { code: 'CL0001', nom: 'BTP EXEMPLE', etiquettes: ['Client'], note_coface: 7 },
-  CL0002: { code: 'CL0002', nom: 'PAYSAGES MARTIN', etiquettes: ['Client'], note_coface: 8 },
+  // La note Coface n'existe que sur certaines fiches client : null = pas de note.
+  CL0002: { code: 'CL0002', nom: 'PAYSAGES MARTIN', etiquettes: ['Client'], note_coface: null },
   CL0003: { code: 'CL0003', nom: 'CONSTRUCTIONS RISQUE', etiquettes: ['Bloqué', 'Client'], note_coface: 3 },
+  CL0004: { code: 'CL0004', nom: 'TRAVAUX AVANCE', etiquettes: ['Client', 'Paiement par avance'], note_coface: null },
 };
 
 // Contacts du client BTP EXEMPLE. L'adresse de test (réglage « email_client_test ») y est ajoutée.
@@ -75,6 +77,15 @@ const CONTRATS = [
     ],
     lignes: [
       { machine: { parc: '4401A', serie: '0300000004', modele: '340AJ' }, categorie: nacelle, statut: 'En cours', sortie: J(-90), entree: J(3), arrete_au: null },
+    ],
+  },
+  {
+    numero: '30005', titre: 'MOLSHEIM', type: 'Location courte durée', statut: 'Contrat en cours', client: CLIENTS.CL0004,
+    livraison: { adresse: 'CHANTIER ECOLE JEAN MOULIN, MOLSHEIM', gps: '48.5400, 7.4900' },
+    contacts: [{ id: 'C000401', role: 'commercial', nom: 'Mme Lucie AVANCE', email: 'l.avance@travaux-avance.fr' }],
+    etiquettes: [], date_debut: J(-10), date_fin_prevue: J(4), factures_non_payees: [],
+    lignes: [
+      { machine: { parc: '4501A', serie: '0300000005', modele: '340AJ' }, categorie: nacelle, statut: 'En cours', sortie: J(-10), entree: J(4), arrete_au: null },
     ],
   },
   {
