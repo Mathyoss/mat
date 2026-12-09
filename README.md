@@ -67,9 +67,21 @@ Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow rées
 
 ### 2. Importer le workflow dans n8n
 
-Dans n8n, créez un nouveau workflow (**+** ou **Add workflow**), puis menu **⋯** en haut → **Import → From file** (sur les versions plus anciennes : **Import from File…**) → choisissez `agent-mails-locations.json`.
+À faire sur un ordinateur, dans votre n8n. Glisser le fichier sur n8n ne fonctionne pas : il faut passer par le menu.
 
-Autre méthode : ouvrez le fichier avec un éditeur de texte, copiez tout son contenu, puis collez-le (Ctrl+V) sur le canevas vide du nouveau workflow.
+1. Cliquez sur **Create workflow** (anciennes versions : **+** ou **Add workflow**).
+2. Cliquez sur les 3 petits points **⋯** en haut, à côté du nom du workflow.
+3. Choisissez **Import → From URL**, collez ce lien, puis cliquez sur **Import** :
+
+   ```
+   https://raw.githubusercontent.com/Mathyoss/mat/claude/sweet-knuth-tsalla/n8n/agent-mails-locations.json
+   ```
+
+   Ce lien ne fonctionne que tant que le dépôt GitHub est public. Sinon, choisissez **Import → From file** puis le fichier `agent-mails-locations.json` (anciennes versions : **Import from URL…** / **Import from File…**).
+4. ⚠️ Si n8n affiche **« Importing this from an AI tool? »**, cliquez sur **Skip**. Le bouton **Connect n8n** annule l'import et ouvre une page de réglages : n'y activez rien.
+5. Le schéma de l'agent s'affiche, avec une note jaune à gauche qui résume la suite. n8n l'enregistre automatiquement.
+
+Dernier recours : ouvrez le fichier avec un éditeur de texte, copiez tout son contenu, puis collez-le (Ctrl+V) sur le canevas vide du nouveau workflow.
 
 ### 3. Brancher la clé Anthropic
 
