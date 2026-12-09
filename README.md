@@ -71,13 +71,17 @@ Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow rées
 
 1. Sur l'accueil, restez dans l'onglet **Workflows** et cliquez sur **Create workflow** (anciennes versions : **+** ou **Add workflow**). Notre agent est un *workflow* n8n : n'utilisez pas la section **Agents** de n8n, dont le bouton « Import JSON » n'accepte pas ce fichier.
 2. Cliquez sur les 3 petits points **⋯** en haut, à côté du nom du workflow.
-3. Choisissez **Import → From URL**, collez ce lien, puis cliquez sur **Import** :
+3. Importez le fichier `agent-mails-locations.json`. Le nom du menu dépend de la version de n8n :
+   - **Import JSON** (« Importer du JSON » en français) dans les versions récentes : choisissez le fichier, puis **Ouvrir** ;
+   - **Import → From file** dans les versions 2.x (**Import from File…** dans les plus anciennes).
+
+   Pour récupérer le fichier : bouton **Download raw file** sur [sa page GitHub](https://github.com/Mathyoss/mat/blob/claude/sweet-knuth-tsalla/n8n/agent-mails-locations.json).
+
+   Les versions 2.x proposent aussi **Import → From URL**, qui évite de télécharger le fichier. Collez-y ce lien, qui fonctionne tant que le dépôt GitHub est public :
 
    ```
    https://raw.githubusercontent.com/Mathyoss/mat/claude/sweet-knuth-tsalla/n8n/agent-mails-locations.json
    ```
-
-   Ce lien ne fonctionne que tant que le dépôt GitHub est public. Sinon, choisissez **Import → From file** puis le fichier `agent-mails-locations.json` (anciennes versions : **Import from URL…** / **Import from File…**).
 4. ⚠️ Si n8n affiche **« Importing this from an AI tool? »**, cliquez sur **Skip**. Le bouton **Connect n8n** annule l'import et ouvre une page de réglages : n'y activez rien.
 5. Le schéma de l'agent s'affiche, avec une note jaune à gauche qui résume la suite. n8n l'enregistre automatiquement.
 
