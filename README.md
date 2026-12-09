@@ -67,7 +67,9 @@ Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow rées
 
 ### 2. Importer le workflow dans n8n
 
-Dans n8n : **Create workflow** → menu **⋯** en haut → **Import from File…** → choisissez `agent-mails-locations.json`.
+Dans n8n, créez un nouveau workflow (**+** ou **Add workflow**), puis menu **⋯** en haut → **Import → From file** (sur les versions plus anciennes : **Import from File…**) → choisissez `agent-mails-locations.json`.
+
+Autre méthode : ouvrez le fichier avec un éditeur de texte, copiez tout son contenu, puis collez-le (Ctrl+V) sur le canevas vide du nouveau workflow.
 
 ### 3. Brancher la clé Anthropic
 
