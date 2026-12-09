@@ -69,7 +69,7 @@ Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow rées
 
 À faire sur un ordinateur, dans votre n8n. Glisser le fichier sur n8n ne fonctionne pas : il faut passer par le menu.
 
-1. Cliquez sur **Create workflow** (anciennes versions : **+** ou **Add workflow**).
+1. Sur l'accueil, restez dans l'onglet **Workflows** et cliquez sur **Create workflow** (anciennes versions : **+** ou **Add workflow**). Notre agent est un *workflow* n8n : n'utilisez pas la section **Agents** de n8n, dont le bouton « Import JSON » n'accepte pas ce fichier.
 2. Cliquez sur les 3 petits points **⋯** en haut, à côté du nom du workflow.
 3. Choisissez **Import → From URL**, collez ce lien, puis cliquez sur **Import** :
 
