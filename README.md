@@ -113,9 +113,11 @@ Ouvrez le nœud **« Réglages »** :
 
 ### 5. Test n°1 : sans Outlook (2 minutes)
 
-1. En bas de l'écran, ouvrez la flèche à côté de **Execute** et choisissez **« Tester avec des exemples »**.
-2. Lancez. L'agent traite 9 mails d'exemple.
+1. Passez la souris sur le nœud **« Tester avec des exemples »** (en bas à gauche) et cliquez sur le petit bouton **Execute workflow** qui apparaît à côté. Autre façon : ouvrez la flèche à côté du bouton **Execute** en bas de l'écran, choisissez **« Tester avec des exemples »**, puis lancez.
+2. L'agent traite 9 mails d'exemple.
 3. Ouvrez le nœud **« Journal »** pour voir le résultat.
+
+Si n8n affiche « Problem in node ‘Nouveau mail (Outlook)’ – Node does not have any credentials set », c'est que le test est parti de la boîte Outlook, pas encore branchée : relancez-le depuis « Tester avec des exemples ».
 
 Résultat attendu :
 
