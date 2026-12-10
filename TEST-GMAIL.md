@@ -17,9 +17,17 @@ Fichier à importer : [`n8n/agent-mails-test-gmail.json`](n8n/agent-mails-test-g
 
 Comme pour le premier :
 
-1. Sur l'accueil de n8n, onglet **Workflows**, cliquez sur **Create workflow**.
+1. Sur l'accueil de n8n, onglet **Workflows** (pas « Agents »), cliquez sur **Create workflow**.
 2. Ouvrez le menu **⋯** en haut, puis **Importer du JSON** (« Import JSON »), et choisissez `agent-mails-test-gmail.json`.
 3. Si n8n affiche « Importing this from an AI tool? », cliquez sur **Skip**.
+
+n8n vous laisse choisir n'importe quel fichier. Si vous prenez ce guide ou une image au lieu du `.json`, il répond « The file does not contain valid JSON data ».
+
+**Sans fichier, par copier-coller** :
+
+1. Ouvrez [ce lien](https://raw.githubusercontent.com/Mathyoss/mat/claude/sweet-knuth-tsalla/n8n/agent-mails-test-gmail.json) dans le navigateur.
+2. Faites **Ctrl+A** puis **Ctrl+C** (sur Mac : **Cmd**).
+3. Dans n8n, cliquez sur **Create workflow**, puis une fois dans la grille vide, et faites **Ctrl+V**.
 
 ### 2. Brancher la clé Anthropic
 
@@ -222,6 +230,8 @@ Ensuite, écrivez vos propres mails, comme vos clients : abréviations, fautes d
 
 | Ce que vous voyez | Ce qu'il faut faire |
 |---|---|
+| À l'import : « The file does not contain valid JSON data » | Le fichier choisi n'est pas le workflow : prenez le fichier `.json`, pas ce guide ni une image. Ou importez par copier-coller (étape 1). |
+| À l'import : « Agent JSON couldn't be read » | Vous êtes dans la section « Agents ». Revenez à l'accueil, onglet **Workflows**, puis **Create workflow**. |
 | Aucune fiche n'arrive | Vérifiez que le workflow est publié et que `adresse_boite` est rempli. Puis regardez l'onglet **Exécutions** : une exécution en rouge indique le nœud en erreur. |
 | Erreur « Réglages : mettez dans adresse_boite… » | Remplissez `adresse_boite` dans « Réglages ». |
 | Tout est « laissé à un humain » avec « l'expéditeur n'est pas un contact autorisé » | `email_client_test` ne correspond pas exactement à l'adresse d'envoi. |
