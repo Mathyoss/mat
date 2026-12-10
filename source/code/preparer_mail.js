@@ -1,10 +1,12 @@
-// Met chaque mail au même format, qu'il vienne d'Outlook ou des exemples.
-// Ignore : les brouillons, les mails envoyés par notre propre boîte, et les mails déjà traités.
+// Met chaque mail au même format, qu'il vienne de Gmail, d'Outlook ou des exemples.
+// Ignore : les brouillons, les mails envoyés par notre propre boîte (dont les fiches de
+// traitement de l'agent), et les mails déjà traités.
 
 const R = $('Réglages').first().json;
 const notreAdresse = String(R.adresse_boite || '').toLowerCase().trim();
 const memoire = $getWorkflowStaticData('global');
 const dejaTraites = new Set(memoire.mails_traites || []);
+const PREFIXE_FICHE = '[Fiche agent]';
 
 function htmlVersTexte(html) {
   return String(html)
@@ -24,33 +26,68 @@ function htmlVersTexte(html) {
     .trim();
 }
 
-const resultats = [];
-for (const item of $input.all()) {
-  const m = item.json;
-  const id = String(m.id || '');
-  const de = String(m.from?.emailAddress?.address || m.sender?.emailAddress?.address || '')
-    .toLowerCase()
-    .trim();
-
-  if (m.isDraft) continue;
-  if (notreAdresse && de === notreAdresse) continue;
-  if (id && dejaTraites.has(id)) continue;
-
+function lireMail(m) {
+  // Gmail (déclencheur Gmail, option « Simplify » désactivée)
+  if (m.labelIds !== undefined || m.threadId !== undefined) {
+    const expediteur = m.from?.value?.[0] || {};
+    const etiquettes = m.labelIds || [];
+    return {
+      source: 'gmail',
+      id: String(m.id || ''),
+      fil: String(m.threadId || ''),
+      de: String(expediteur.address || ''),
+      nom: expediteur.name || '',
+      objet: m.subject,
+      texte: m.text ? String(m.text).trim() : htmlVersTexte(m.html || m.textAsHtml || ''),
+      recu_le: m.date,
+      brouillon: etiquettes.includes('DRAFT'),
+      envoye_par_nous: etiquettes.includes('SENT'),
+    };
+  }
+  // Outlook, ou mail d'exemple
   const contenu = m.body?.content ?? m.bodyPreview ?? '';
-  const texte = String(m.body?.contentType || '').toLowerCase() === 'html' ? htmlVersTexte(contenu) : String(contenu).trim();
+  return {
+    source: m._exemple ? 'exemple' : 'outlook',
+    id: String(m.id || ''),
+    fil: String(m.conversationId || ''),
+    de: String(m.from?.emailAddress?.address || m.sender?.emailAddress?.address || ''),
+    nom: m.from?.emailAddress?.name || '',
+    objet: m.subject,
+    texte: String(m.body?.contentType || '').toLowerCase() === 'html' ? htmlVersTexte(contenu) : String(contenu).trim(),
+    recu_le: m.receivedDateTime,
+    brouillon: Boolean(m.isDraft),
+    envoye_par_nous: false,
+  };
+}
+
+const resultats = [];
+$input.all().forEach((item, index) => {
+  const m = lireMail(item.json);
+  const de = m.de.toLowerCase().trim();
+  const objet = String(m.objet || '').trim();
+
+  if (m.brouillon || m.envoye_par_nous) return;
+  if (notreAdresse && de === notreAdresse) return;
+  if (objet.startsWith(PREFIXE_FICHE)) return;
+  if (m.id && dejaTraites.has(m.id)) return;
 
   resultats.push({
     json: {
       mail: {
-        id,
+        id: m.id,
+        fil: m.fil,
         de,
-        nom: m.from?.emailAddress?.name || '',
-        objet: m.subject || '(sans objet)',
-        texte,
-        recu_le: m.receivedDateTime || new Date().toISOString(),
-        source: m._exemple ? 'exemple' : 'outlook',
+        nom: m.nom,
+        objet: objet || '(sans objet)',
+        texte: m.texte,
+        recu_le: m.recu_le || new Date().toISOString(),
+        source: m.source,
       },
     },
+    pairedItem: { item: index },
   });
-}
-return resultats;
+});
+
+// Du plus ancien au plus récent, pour que les fiches arrivent dans l'ordre des mails.
+const date = (r) => Date.parse(r.json.mail.recu_le) || 0;
+return resultats.sort((a, b) => date(a) - date(b));

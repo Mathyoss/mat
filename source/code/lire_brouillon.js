@@ -29,4 +29,20 @@ if (probleme) {
   decision.raisons = [...decision.raisons, `Rédaction de la réponse impossible : ${probleme}.`];
 }
 
-return { json: { ...contexte, decision, brouillon } };
+// Objet de la réponse : « Re: » + objet d'origine, précédé d'un avertissement en cas d'alerte client.
+const objetOrigine = String(contexte.mail.objet || '').replace(/^(\s*re\s*:\s*)+/i, '');
+const objet_reponse = `${decision.statut === 'alerte' ? '[ALERTE CLIENT - A VALIDER] ' : ''}Re: ${objetOrigine}`;
+
+// Jetons consommés, pour estimer le coût du mail dans le Journal.
+const u = rep.usage;
+const conso = [...(contexte.conso || [])];
+if (u) {
+  conso.push({
+    etape: 'rédaction',
+    modele: rep.model || requete_ia.model,
+    entree: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
+    sortie: u.output_tokens || 0,
+  });
+}
+
+return { json: { ...contexte, decision, brouillon, objet_reponse, conso } };

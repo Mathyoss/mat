@@ -10,6 +10,8 @@ Un agent n8n qui lit les mails reçus et repère ceux qui concernent les locatio
 
 Fichier à importer dans n8n : [`n8n/agent-mails-locations.json`](n8n/agent-mails-locations.json)
 
+> **Test avec une boîte Gmail** : une seconde version, branchée sur une boîte Gmail de test, vous envoie pour chaque mail une **fiche de traitement** (ce que l'IA a compris, ce qu'elle propose, la réponse préparée, le coût). Mode d'emploi et mails de test prêts à envoyer : [TEST-GMAIL.md](TEST-GMAIL.md).
+
 ---
 
 ## Comment il fonctionne
@@ -104,7 +106,7 @@ Ouvrez le nœud **« Réglages »** :
 | `nom_entreprise` | Le nom de votre entreprise |
 | `signature` | La signature des réponses |
 | `adresse_boite` | L'adresse de la boîte de test surveillée (ses propres mails sont ignorés) |
-| `email_client_test` | L'adresse **depuis laquelle** vous enverrez vos mails de test : elle devient un contact autorisé du faux client BTP EXEMPLE (contrats 30001 et 30002) |
+| `email_client_test` | L'adresse **depuis laquelle** vous enverrez vos mails de test : elle devient un contact autorisé de tous les faux contrats, sauf le 30006 (qui sert à tester un expéditeur non autorisé) |
 | `prolongation_max_jours` | Au-delà de ce nombre de jours, une prolongation est laissée à un humain |
 | `coface_min` | Note Coface en dessous de laquelle l'agent déclenche une alerte (5 par défaut) |
 | `impayes_jours` | Âge, en jours, à partir duquel une facture non payée déclenche une alerte (30 par défaut) |
@@ -149,14 +151,17 @@ Faux contrats disponibles (données inventées, même structure que BLG) :
 
 | Contrat | Chantier | Client | Machines | Particularité |
 |---|---|---|---|---|
-| 30001 | HAGUENAU | BTP EXEMPLE (votre adresse de test) | 4101A terminée, **4102A en cours** (fin dans 2 jours) | Bon de commande obligatoire |
-| 30002 | STRASBOURG | BTP EXEMPLE (votre adresse de test) | **4201A et 4202A en cours** | Deux machines en cours |
+| 30001 | HAGUENAU | BTP EXEMPLE | 4101A terminée, **4102A en cours** (fin dans 2 jours) | Bon de commande obligatoire |
+| 30002 | STRASBOURG | BTP EXEMPLE | **4201A et 4202A en cours** | Deux machines en cours |
 | 30003 | OBERNAI | PAYSAGES MARTIN | **4301A en cours** (fin dans 5 jours) | — |
 | 30004 | SELESTAT | CONSTRUCTIONS RISQUE | **4401A en cours** | Client bloqué, impayés, Coface 3/10 |
 | 30005 | MOLSHEIM | TRAVAUX AVANCE | **4501A en cours** (fin dans 4 jours) | Étiquette « Paiement par avance », pas de note Coface |
+| 30006 | COLMAR | ENTREPRISE TIERCE | **4601A en cours** (fin dans 6 jours) | Votre adresse de test n'est **pas** un contact de ce contrat |
 | 29950 | ROSHEIM | PAYSAGES MARTIN | 4302A terminée | Contrat terminé |
 
-Idées de tests : prolonger la 4101A (déjà terminée, doit être refusé), demander « une semaine de plus » sur la 4102A, prolonger de 3 mois, arrêter la 4202A en citant son numéro, écrire depuis une autre adresse, mélanger deux demandes dans le même mail.
+Votre adresse de test (`email_client_test`) est un contact autorisé de tous ces contrats, sauf le 30006.
+
+Idées de tests : prolonger la 4101A (déjà terminée, doit être refusé), demander « une semaine de plus » sur la 4102A, prolonger de 3 mois, arrêter la 4202A en citant son numéro, arrêter la 4601A (contrat dont vous n'êtes pas contact), mélanger deux demandes dans le même mail. La liste complète, avec les résultats attendus, est dans [TEST-GMAIL.md](TEST-GMAIL.md#les-mails-de-test).
 
 > **Sur un n8n hébergé chez vous**, la connexion Outlook demande d'abord de créer une application dans Microsoft Entra : voir la [documentation n8n](https://docs.n8n.io/integrations/builtin/credentials/microsoft/). Sur n8n Cloud, il suffit de cliquer sur « Connect ».
 
@@ -180,11 +185,17 @@ Une séance de test d'une vingtaine de mails coûte moins de 0,20 $.
 
 ## Pour les développeurs
 
-Le dossier `source/` contient le code de chaque nœud (`source/code/`) et le script qui assemble le workflow :
+Le dossier `source/` contient le code de chaque nœud (`source/code/`) et le script qui assemble les deux workflows :
 
 ```bash
 node source/build.mjs n8n/agent-mails-locations.json
 ```
+
+```bash
+node source/build.mjs n8n/agent-mails-test-gmail.json --gmail
+```
+
+L'option `--adresse-boite <email>` pré-remplit le réglage `adresse_boite`. Ne publiez pas un fichier construit avec cette option : il contient l'adresse de la boîte.
 
 Pour tester sans clé API, `source/test/faux-claude.mjs` imite l'API de Claude en local (`MODE=erreur` simule une panne). Il faut ensuite construire une copie de test qui pointe vers ce faux serveur :
 

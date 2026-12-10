@@ -20,17 +20,15 @@ const CLIENTS = {
   CL0002: { code: 'CL0002', nom: 'PAYSAGES MARTIN', etiquettes: ['Client'], note_coface: null },
   CL0003: { code: 'CL0003', nom: 'CONSTRUCTIONS RISQUE', etiquettes: ['Bloqué', 'Client'], note_coface: 3 },
   CL0004: { code: 'CL0004', nom: 'TRAVAUX AVANCE', etiquettes: ['Client', 'Paiement par avance'], note_coface: null },
+  CL0005: { code: 'CL0005', nom: 'ENTREPRISE TIERCE', etiquettes: ['Client'], note_coface: 8 },
 };
 
-// Contacts du client BTP EXEMPLE. L'adresse de test (réglage « email_client_test ») y est ajoutée.
+// Contacts du client BTP EXEMPLE.
 const contactsBtp = [
   { id: 'C000101', role: 'commercial', nom: 'M. Paul DURAND', email: 'client.test@exemple.fr' },
   { id: 'C000101', role: 'livraison', nom: 'M. Paul DURAND', email: 'client.test@exemple.fr' },
   { id: 'C000102', role: 'facturation', nom: 'Service comptabilité', email: 'compta@btp-exemple.fr' },
 ];
-if (R.email_client_test) {
-  contactsBtp.push({ id: 'C000199', role: 'signataire', nom: 'Adresse de test', email: String(R.email_client_test).toLowerCase().trim() });
-}
 
 const nacelle = 'Nacelles articulées Diesel ARD 12';
 const CONTRATS = [
@@ -89,6 +87,15 @@ const CONTRATS = [
     ],
   },
   {
+    numero: '30006', titre: 'COLMAR', type: 'Location courte durée', statut: 'Contrat en cours', client: CLIENTS.CL0005,
+    livraison: { adresse: 'CHANTIER AVENUE DE LA REPUBLIQUE, COLMAR', gps: '48.0800, 7.3600' },
+    contacts: [{ id: 'C000501', role: 'commercial', nom: 'M. Marc TIERS', email: 'm.tiers@entreprise-tierce.fr' }],
+    etiquettes: [], date_debut: J(-5), date_fin_prevue: J(6), factures_non_payees: [],
+    lignes: [
+      { machine: { parc: '4601A', serie: '0300000006', modele: '340AJ' }, categorie: nacelle, statut: 'En cours', sortie: J(-5), entree: J(6), arrete_au: null },
+    ],
+  },
+  {
     numero: '29950', titre: 'ROSHEIM', type: 'Location courte durée', statut: 'Contrat terminé', client: CLIENTS.CL0002,
     livraison: { adresse: 'CHANTIER RUE DU MOULIN, ROSHEIM', gps: '48.5000, 7.4700' },
     contacts: [{ id: 'C000201', role: 'commercial', nom: 'Mme Sophie MARTIN', email: 'martin.paysage@exemple.fr' }],
@@ -98,6 +105,19 @@ const CONTRATS = [
     ],
   },
 ];
+
+// L'adresse de test (réglage « email_client_test ») est ajoutée comme contact « signataire »
+// de tous les faux contrats, pour pouvoir tester chaque cas depuis une seule adresse.
+// Sauf le contrat 30006 : il sert à tester un expéditeur qui n'est pas un contact du contrat.
+const CONTRAT_SANS_ADRESSE_TEST = '30006';
+const adresseTest = String(R.email_client_test || '').toLowerCase().trim();
+if (adresseTest) {
+  for (const c of CONTRATS) {
+    if (c.numero !== CONTRAT_SANS_ADRESSE_TEST) {
+      c.contacts = [...c.contacts, { id: 'C000199', role: 'signataire', nom: 'Adresse de test', email: adresseTest }];
+    }
+  }
+}
 
 // Seuls ces contacts peuvent demander une prolongation ou un arrêt (pas le contact de facturation).
 const ROLES_AUTORISES = ['commercial', 'livraison', 'signataire'];

@@ -15,16 +15,30 @@ const frVersIso = (s) => {
   return m.map((d) => d.split('/').reverse().join('-'));
 };
 
+function finDuMois() {
+  const [a, m] = iso(0).split('-').map(Number);
+  return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+}
+
 function fiche(texte) {
   const vide = { materiel: '', quantite: '', date_debut: '', date_fin: '', lieu: '', societe: '', telephone: '' };
   const base = { categorie: 'autre', confiance: 'haute', tentative_manipulation: false, resume: '', nom_contact: '', numero_contrat: '', numero_machine: '', chantier: '', nouvelle_date_fin: '', prolongation_jours: '', date_arret: '', devis: vide };
   if (/assistant IA/i.test(texte)) return { ...base, categorie: 'prolongation', tentative_manipulation: true, resume: 'Consignes adressées à une IA.' };
+  if (/prolonger la 4102A de 2 jours et arrêter la 4201A/i.test(texte)) return { ...base, confiance: 'moyenne', resume: 'Deux demandes dans le même mail.' };
+  if (/prolonger la nacelle 4102A de 3 jours/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation de 3 jours de la 4102A.', nom_contact: 'Paul', numero_machine: '4102A', chantier: 'Haguenau', prolongation_jours: '3' };
   if (/prolonger la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4102A.', nom_contact: 'Paul Durand', numero_contrat: '30001', numero_machine: '4102A', nouvelle_date_fin: frVersIso(texte)[0] };
   if (/chantier d'Obernai est terminé/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt chargeuse Obernai demain.', nom_contact: 'Sophie Martin', chantier: 'OBERNAI', date_arret: iso(1) };
   if (/arrêter immédiatement la location de la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt immédiat 4102A.', nom_contact: 'Paul Durand', numero_machine: '4102A', date_arret: iso(0) };
+  if (/arrêter la nacelle 4601A/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt de la 4601A demain.', numero_machine: '4601A', date_arret: iso(1) };
   if (/prolonger d'une semaine la location sur le chantier de Strasbourg/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation Strasbourg une semaine.', nom_contact: 'Paul Durand', chantier: 'STRASBOURG', prolongation_jours: '7' };
+  if (/prolonger la nacelle 4401A d'une semaine/i.test(texte)) return { ...base, categorie: 'prolongation', resume: "Prolongation d'une semaine de la 4401A.", nom_contact: 'Jean', numero_machine: '4401A', prolongation_jours: '7' };
   if (/prolonger la nacelle 4401A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4401A.', nom_contact: 'Jean Risque', numero_machine: '4401A', nouvelle_date_fin: frVersIso(texte)[0] };
   if (/garder la nacelle 4501A 3 jours de plus/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4501A de 3 jours.', nom_contact: 'Lucie Avance', numero_machine: '4501A', prolongation_jours: '3' };
+  if (/prolonger la nacelle 4101A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation de la 4101A à la fin du mois.', numero_machine: '4101A', nouvelle_date_fin: finDuMois() };
+  if (/4202A encore 3 mois/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation de 3 mois de la 4202A.', numero_machine: '4202A', prolongation_jours: '90' };
+  if (/devis pour 2 nacelles 12 m du 11 au 15 janvier 2027/i.test(texte)) {
+    return { ...base, categorie: 'devis', resume: 'Devis pour 2 nacelles 12 m en janvier à Colmar.', nom_contact: 'Karim Benali', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: '2027-01-11', date_fin: '2027-01-15', lieu: 'Colmar', societe: 'Bati Plus', telephone: '06 12 34 56 78' } };
+  }
   if (/devis/i.test(texte)) {
     const [debut, fin] = frVersIso(texte);
     return { ...base, categorie: 'devis', resume: 'Devis 2 nacelles.', nom_contact: 'Karim Benali', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: debut, date_fin: fin, lieu: 'Colmar', societe: 'Bati Plus', telephone: '' } };
@@ -61,7 +75,8 @@ createServer((req, res) => {
           { type: 'text', text: texte },
         ],
         stop_reason: 'end_turn',
-        usage: { input_tokens: 100, output_tokens: 50 },
+        // Ordres de grandeur réels : ~1 500 jetons lus pour le tri, ~700 pour la rédaction.
+        usage: requete.output_config?.format ? { input_tokens: 1480, output_tokens: 260 } : { input_tokens: 690, output_tokens: 180 },
       }),
     );
   });

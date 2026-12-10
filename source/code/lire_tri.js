@@ -31,4 +31,15 @@ try {
   analyse = { categorie: 'autre', confiance: 'faible', erreur: e.message };
 }
 
-return { json: { mail: avant.mail, analyse } };
+// Jetons consommés, pour estimer le coût du mail dans le Journal.
+const u = reponse.usage;
+const conso = u
+  ? [{
+      etape: 'tri',
+      modele: reponse.model || avant.requete_ia.model,
+      entree: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0),
+      sortie: u.output_tokens || 0,
+    }]
+  : [];
+
+return { json: { mail: avant.mail, analyse, conso } };
