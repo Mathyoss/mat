@@ -18,7 +18,7 @@ function lireFiche(rep) {
     .join('');
   if (!texte) throw new Error('réponse de Claude vide');
   const fiche = JSON.parse(texte);
-  if (!['prolongation', 'arret', 'devis', 'autre'].includes(fiche.categorie)) {
+  if (!['prolongation', 'arret', 'devis', 'location', 'autre'].includes(fiche.categorie)) {
     throw new Error(`catégorie inconnue : ${fiche.categorie}`);
   }
   return fiche;

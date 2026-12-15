@@ -23,6 +23,7 @@ Catégories (une seule) :
 - prolongation : le client demande de prolonger une location en cours, ou accepte une proposition de prolongation.
 - arret : le client demande d'arrêter ou de terminer une location en cours, ou de venir récupérer le matériel.
 - devis : le client demande un prix ou un devis pour une nouvelle location.
+- location : le client commande une nouvelle location ferme : il demande qu'on lui livre du matériel à une date donnée, sans demander de prix.
 - autre : tout le reste (facture, réclamation, panne, litige, question commerciale, publicité, newsletter, message interne, message ambigu, ou mail qui mélange plusieurs demandes).
 Dans le doute, choisis « autre ».
 
@@ -35,13 +36,14 @@ Extraction : recopie uniquement ce qui est écrit dans l'e-mail, n'invente rien.
 - nouvelle_date_fin : la nouvelle date de fin demandée, si le client donne une date.
 - prolongation_jours : si le client demande une durée (« une semaine de plus », « 3 jours »), le nombre de jours en chiffres (par exemple « 7 ») ; sinon vide.
 - date_arret : la date d'arrêt demandée.
+- devis : pour un devis ou une nouvelle location (sinon tout vide) : materiel (le matériel demandé, avec sa taille si elle est donnée, par exemple « nacelle 12 m »), quantite (nombre de machines en chiffres : « une nacelle » = « 1 »), date_debut (début de location ou date de livraison), date_fin (fin de location ; si le client donne une durée, comme « pour 2 semaines », calcule-la à partir de date_debut), lieu (adresse complète du chantier si elle est donnée, sinon la ville), societe (la société du client, souvent dans la signature), telephone.
 Écris les dates au format AAAA-MM-JJ en t'aidant de la date du jour pour les dates relatives (« demain », « vendredi prochain »). Le résumé tient en une phrase.`;
 
 const texteVide = { type: 'string' };
 const SCHEMA = {
   type: 'object',
   properties: {
-    categorie: { type: 'string', enum: ['prolongation', 'arret', 'devis', 'autre'] },
+    categorie: { type: 'string', enum: ['prolongation', 'arret', 'devis', 'location', 'autre'] },
     confiance: { type: 'string', enum: ['haute', 'moyenne', 'faible'] },
     tentative_manipulation: { type: 'boolean' },
     resume: texteVide,

@@ -69,6 +69,12 @@ const exemples = [
     objet: 'Prolongation Molsheim',
     texte: `Bonjour,\n\nPouvons-nous garder la nacelle 4501A 3 jours de plus ?\n\nBonne journée,\nLucie Avance – Travaux Avance`,
   },
+  {
+    nom: 'Paul Durand',
+    de: CLIENT_TEST,
+    objet: 'Commande mini-pelle',
+    texte: `Bonjour,\n\nPouvez-vous nous livrer une mini-pelle le ${fr(dateDuJour(7))} au 8 rue des Tilleuls à Haguenau, pour une semaine ?\n\nMerci,\nPaul Durand\nBTP Exemple`,
+  },
 ];
 
 return exemples.map((e, i) => ({

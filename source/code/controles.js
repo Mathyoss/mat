@@ -1,50 +1,32 @@
 // 🔒 CONTRÔLES DE SÉCURITÉ — des règles fixes, sans IA.
+// (Les fonctions du BLG simulé sont dans la bibliothèque, au début de ce code.)
 // Trois issues possibles :
 //   ✅ proposition : tout est bon, l'action est préparée et une réponse sera rédigée ;
 //   ⚠️ alerte      : la demande est valable, mais le client est à risque (bloqué, impayés, Coface) :
 //                    l'action et la réponse sont préparées, mais un humain décide avant tout ;
 //   ✋ humain      : hors sujet, doute ou problème de sécurité : l'agent ne prépare rien.
+// Le « plan » est la liste exacte des actions BLG, exécutée plus loin (seule pour les cas simples,
+// après un clic de validation pour les autres).
 
 const R = $('Réglages').first().json;
 const { mail, analyse, blg, roles_autorises } = $json;
 const MAX_JOURS = Number(R.prolongation_max_jours) || 30;
-const COFACE_MIN = Number(R.coface_min) || 5;
-const IMPAYES_JOURS = Number(R.impayes_jours) || 30;
+const MAX_MACHINES = 5; // au-delà, une nouvelle location reste à un humain
+const MAX_DUREE_LOCATION = 90; // jours
+const MAX_DELAI_LIVRAISON = 180; // jours
 
-function dateDuJour(decalageJours = 0) {
-  const d = new Date(Date.now() + decalageJours * 86400000);
-  return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' }); // AAAA-MM-JJ
-}
-function dateValide(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return false;
-  const d = new Date(`${s}T12:00:00Z`);
-  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
-}
-function ajouterJours(iso, n) {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-const fr = (iso) => iso.split('-').reverse().join('/'); // 18/12/2026
-const jm = (iso) => fr(iso).slice(0, 5); // 18/12
-// Horodatage du commentaire interne BLG, par exemple « 08/12/26 14h32 »
-function horodatage() {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date())
-      .map((x) => [x.type, x.value]),
-  );
-  return `${p.day}/${p.month}/${p.year} ${p.hour}h${p.minute}`;
-}
-
+const etat = chargerBlg(R, mail.source);
 const aujourdhui = dateDuJour();
+const h = horodatage();
 const raisons = [];
-const alertes = [];
-let actions = []; // actions BLG proposées (texte lisible)
-let commentaires = []; // lignes à ajouter au commentaire interne du contrat
+let alertes = [];
+let actions = []; // actions BLG (texte lisible)
+let plan = []; // actions BLG (format exécutable)
 let faits = []; // faits validés, transmis à l'IA pour rédiger la réponse
+let executionSimple = false; // prolongation ou arrêt : exécutable sans clic si aucune alerte
 let contrat = null;
 let ligne = null;
+let client = null;
 const humain = (raison) => {
   raisons.push(raison);
   return null;
@@ -69,7 +51,7 @@ function trouverContrat() {
     if (filtres.length) liste = filtres;
   }
   if (liste.length === 1) return liste[0];
-  if (liste.length === 0) return humain("Ni numéro de contrat, ni machine, et aucun contrat en cours pour cet expéditeur.");
+  if (liste.length === 0) return humain('Ni numéro de contrat, ni machine, et aucun contrat en cours pour cet expéditeur.');
   return humain(`Ni numéro de contrat, ni machine : l'expéditeur a ${liste.length} contrats en cours, impossible de savoir lequel.`);
 }
 
@@ -92,26 +74,22 @@ function trouverLigne(c) {
   return humain(`${enCours.length} machines en cours sur le contrat ${c.numero} (${enCours.map((l) => l.machine.parc).join(', ')}) et le mail ne dit pas laquelle.`);
 }
 
-// 3. Alertes client : l'action reste préparée, mais c'est un humain qui décide.
-//    (La note Coface n'existe que sur certaines fiches : sans note, pas de contrôle Coface.)
-function verifierClient(c) {
-  const cl = c.client;
-  if (cl.etiquettes.includes('Bloqué')) alertes.push(`Client ${cl.nom} BLOQUÉ dans BLG`);
-  const anciennes = c.factures_non_payees.filter((f) => f.date <= dateDuJour(-IMPAYES_JOURS));
-  if (anciennes.length) {
-    const total = anciennes.reduce((s, f) => s + f.montant_ht, 0);
-    alertes.push(`${anciennes.length} facture(s) non payée(s) depuis plus de ${IMPAYES_JOURS} jours (${total.toLocaleString('fr-FR')} € HT)`);
-  }
-  if (typeof cl.note_coface === 'number' && cl.note_coface < COFACE_MIN) {
-    alertes.push(`Note Coface ${cl.note_coface}/10 (minimum ${COFACE_MIN}/10)`);
-  }
+// 3. Pour un devis ou une nouvelle location : le compte client de l'expéditeur.
+//    S'il est contact de plusieurs clients, le nom de la société cité dans le mail tranche.
+function trouverClient(societe) {
+  const candidats = blg.clients_expediteur || [];
+  if (candidats.length <= 1) return candidats[0] || null;
+  const s = compacter(societe);
+  const retenus = s ? candidats.filter((c) => compacter(c.nom).includes(s) || s.includes(compacter(c.nom))) : [];
+  return retenus.length === 1 ? retenus[0] : undefined; // undefined : impossible de choisir
 }
 
-// 4. Faut-il demander au client de payer dès la prolongation ?
+// 4. Faut-il demander au client de payer tout de suite ?
 //    Oui pour un client à risque (alerte) ou portant l'étiquette « Paiement par avance ».
-function motifsPaiement(c) {
+function motifsPaiement(code) {
   const motifs = [];
-  if (c.client.etiquettes.some((e) => e.toLowerCase() === 'paiement par avance')) motifs.push('client « Paiement par avance »');
+  const cl = etat.clients[code];
+  if (cl && cl.etiquettes.some((e) => e.toLowerCase() === 'paiement par avance')) motifs.push('client « Paiement par avance »');
   if (alertes.length) motifs.push('alerte client');
   return motifs;
 }
@@ -123,7 +101,7 @@ if (analyse.erreur) {
 } else if (analyse.tentative_manipulation) {
   humain("⚠️ Le mail contient des instructions adressées à l'IA : possible tentative de manipulation.");
 } else if (analyse.categorie === 'autre') {
-  humain("Mail hors périmètre (ce n'est ni une prolongation, ni un arrêt, ni une demande de devis).");
+  humain("Mail hors périmètre (ce n'est ni une prolongation, ni un arrêt, ni un devis, ni une nouvelle location).");
 } else if (analyse.confiance !== 'haute') {
   humain(`Demande pas assez claire (confiance de l'IA : ${analyse.confiance}).`);
 } else if (analyse.categorie === 'prolongation' || analyse.categorie === 'arret') {
@@ -133,7 +111,7 @@ if (analyse.erreur) {
   if (contrat && ligne) {
     const m = ligne.machine;
     const machineTexte = `${m.parc} (${m.modele})`;
-    const h = horodatage();
+    executionSimple = true;
 
     if (analyse.categorie === 'prolongation') {
       let nouvelle = analyse.nouvelle_date_fin;
@@ -143,17 +121,27 @@ if (analyse.erreur) {
       if (!dateValide(nouvelle)) humain('Nouvelle date de fin absente ou illisible.');
       else if (nouvelle <= ligne.entree) humain(`La date demandée (${fr(nouvelle)}) n'est pas après la fin actuelle de la ${m.parc} (${fr(ligne.entree)}).`);
       else if (nouvelle > limite) humain(`Prolongation de plus de ${MAX_JOURS} jours (jusqu'au ${fr(nouvelle)}) : à valider par un humain.`);
-      else {
+      else if (reservationSuivante(etat, m.parc, contrat.numero, ligne.entree, nouvelle)) {
+        const resa = reservationSuivante(etat, m.parc, contrat.numero, ligne.entree, nouvelle);
+        humain(`La ${m.parc} est déjà réservée sur le contrat ${resa.contrat} à partir du ${fr(resa.debut)} : prolonger jusqu'au ${fr(nouvelle)} demande un arbitrage.`);
+      } else {
+        alertes = alertesClient(etat, contrat.client.code, R);
+        const motifs = motifsPaiement(contrat.client.code);
+        plan = [{
+          op: 'prolonger', contrat: contrat.numero, machine: m.parc, ancienne_fin: ligne.entree, nouvelle_fin: nouvelle,
+          paiement_immediat: motifs.length > 0, motif_paiement: motifs.join(', '),
+        }];
         actions = [`Ligne ${machineTexte} : repousser la date de fin du ${fr(ligne.entree)} au ${fr(nouvelle)}`];
-        if (nouvelle > contrat.date_fin_prevue) {
-          actions.push(`Contrat ${contrat.numero} : date de fin prévue ${fr(contrat.date_fin_prevue)} → ${fr(nouvelle)}`);
-        }
-        commentaires = [`${h} : ${m.parc} : PROLONGE DU ${jm(ligne.entree)} AU ${jm(nouvelle)} (DEMANDE PAR MAIL DE ${mail.de.toUpperCase()}) / IA`];
+        if (nouvelle > contrat.date_fin_prevue) actions.push(`Contrat ${contrat.numero} : date de fin prévue ${fr(contrat.date_fin_prevue)} → ${fr(nouvelle)}`);
         faits = [
           'Demande : prolongation de location, acceptée.',
           `Machine : n° ${machineTexte}, catégorie « ${ligne.categorie} », chantier ${contrat.titre}.`,
           `Nouvelle date de fin : ${fr(nouvelle)} (au lieu du ${fr(ligne.entree)}).`,
         ];
+        if (motifs.length) {
+          actions.push(`Demander au client le paiement immédiat de la prolongation (${motifs.join(', ')})`);
+          faits.push(`Paiement : ajoute cette phrase, telle quelle, dans la réponse : « ${R.phrase_paiement} »`);
+        }
       }
     } else {
       const date = analyse.date_arret || aujourdhui;
@@ -161,37 +149,20 @@ if (analyse.erreur) {
       else if (date < aujourdhui) humain(`Date d'arrêt dans le passé (${fr(date)}).`);
       else if (date > ligne.entree) humain(`Date d'arrêt (${fr(date)}) après la fin prévue de la ${m.parc} (${fr(ligne.entree)}) : c'est plutôt une prolongation.`);
       else {
+        alertes = alertesClient(etat, contrat.client.code, R);
         const derniere = contrat.lignes.filter((l) => l.statut === 'En cours').length === 1;
         const contactLivraison = contrat.contacts.find((x) => x.role === 'livraison');
+        plan = [{ op: 'arreter', contrat: contrat.numero, machine: m.parc, ancienne_fin: ligne.entree, date }];
         actions = [
           `Ligne ${machineTexte} : arrêter au ${fr(date)} (fin prévue : ${fr(ligne.entree)})`,
           `Créer le bon de retour : ${machineTexte}, le ${fr(date)}, chantier ${contrat.titre} – ${contrat.livraison.adresse} (GPS ${contrat.livraison.gps})${contactLivraison ? `, contact ${contactLivraison.nom}` : ''}`,
         ];
         if (derniere) actions.push(`C'était la dernière machine en cours du contrat ${contrat.numero}.`);
-        commentaires = [`${h} : ${m.parc} : ARRET DE LOCATION AU ${jm(date)} + BON DE RETOUR CREE (DEMANDE PAR MAIL DE ${mail.de.toUpperCase()}) / IA`];
         faits = [
           'Demande : arrêt de location, prise en compte.',
           `Machine : n° ${machineTexte}, catégorie « ${ligne.categorie} », chantier ${contrat.titre}.`,
           `Date de fin de location : ${fr(date)}.`,
           "Suite : nous organisons nous-mêmes l'enlèvement du matériel sur le chantier.",
-        ];
-      }
-    }
-
-    if (actions.length) {
-      verifierClient(contrat);
-      const motifs = analyse.categorie === 'prolongation' ? motifsPaiement(contrat) : [];
-      if (motifs.length) {
-        actions.push(`Demander au client le paiement immédiat de la prolongation (${motifs.join(', ')})`);
-        commentaires = commentaires.map((c) => c.replace(' / IA', ' – PAIEMENT IMMEDIAT DEMANDE / IA'));
-        faits.push(`Paiement : ajoute cette phrase, telle quelle, dans la réponse : « ${R.phrase_paiement} »`);
-      }
-      commentaires.push(`${h} : MAIL DE CONFIRMATION ENVOYE A ${mail.de.toUpperCase()} / IA`);
-      if (alertes.length) {
-        const demande = analyse.categorie === 'prolongation' ? 'PROLONGATION' : 'ARRET';
-        commentaires = [
-          `${h} : MAIL DE ${mail.de.toUpperCase()} : DEMANDE ${demande} ${m.parc} – EN ATTENTE DE VALIDATION (ALERTE CLIENT) / IA`,
-          ...commentaires.map((c) => `(si validé) ${c}`),
         ];
       }
     }
@@ -202,12 +173,22 @@ if (analyse.erreur) {
   else if (d.date_debut && (!dateValide(d.date_debut) || d.date_debut < aujourdhui)) humain('Date de début du devis illisible ou dans le passé.');
   else if (d.date_fin && (!dateValide(d.date_fin) || (d.date_debut && d.date_fin < d.date_debut))) humain('Date de fin du devis illisible ou avant la date de début.');
   else {
+    // Un devis peut être demandé par un prospect inconnu : le client n'est retenu que s'il est sûr.
+    const c = trouverClient(d.societe);
+    client = c || null;
+    if (client) alertes = alertesClient(etat, client.code, R);
     const manquant = [];
     if (!d.date_debut || !d.date_fin) manquant.push('les dates de location');
     if (!d.lieu) manquant.push('le lieu du chantier');
     if (!d.quantite) manquant.push('la quantité');
     const periode = d.date_debut && d.date_fin ? `du ${fr(d.date_debut)} au ${fr(d.date_fin)}` : 'non précisée';
-    actions = [`Créer un devis brouillon pour ${d.societe || mail.de} : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}, période ${periode}${d.lieu ? ', ' + d.lieu : ''}`];
+    const pour = client ? `${client.nom} (${client.code})` : d.societe || mail.de;
+    plan = [{
+      op: 'devis', client: client ? client.code : null, demandeur: mail.de, nom: analyse.nom_contact || mail.nom || '',
+      societe: d.societe || '', materiel: d.materiel, quantite: d.quantite || '', date_debut: d.date_debut || '',
+      date_fin: d.date_fin || '', lieu: d.lieu || '', telephone: d.telephone || '',
+    }];
+    actions = [`Créer un devis brouillon pour ${pour} : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}, période ${periode}${d.lieu ? ', ' + d.lieu : ''} (prix à compléter par un humain)`];
     faits = [
       'Demande : devis pour une nouvelle location, bien reçue. Le devis est en préparation et sera envoyé par un collaborateur.',
       `Matériel : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}.`,
@@ -217,19 +198,74 @@ if (analyse.erreur) {
       'Ne donne aucun prix ni aucune disponibilité.',
     ].filter(Boolean);
   }
+} else if (analyse.categorie === 'location') {
+  const d = analyse.devis || {};
+  const quantite = parseInt(String(d.quantite || '1').replace(/\D/g, '') || '1', 10);
+  const c = trouverClient(d.societe);
+  if (c === null) humain(`L'expéditeur (${mail.de}) n'est le contact d'aucun client dans BLG : ouvrir un compte client et un contrat reste à un humain.`);
+  else if (c === undefined) humain(`L'expéditeur est contact de plusieurs clients (${blg.clients_expediteur.map((x) => x.nom).join(', ')}) et le mail ne dit pas pour lequel.`);
+  else {
+    client = c;
+    const cat = d.materiel ? categorieDemandee(d.materiel) : { erreur: 'matériel non précisé' };
+    if (cat.erreur) humain(`Matériel : ${cat.erreur}.`);
+    else if (!(quantite >= 1 && quantite <= MAX_MACHINES)) humain(`Quantité demandée (${d.quantite}) : au-delà de ${MAX_MACHINES} machines, un humain s'en occupe.`);
+    else if (!dateValide(d.date_debut) || d.date_debut < aujourdhui) humain('Date de livraison absente, illisible ou dans le passé.');
+    else if (joursEntre(aujourdhui, d.date_debut) > MAX_DELAI_LIVRAISON) humain(`Livraison dans plus de ${MAX_DELAI_LIVRAISON} jours : à voir par un humain.`);
+    else if (!dateValide(d.date_fin) || d.date_fin < d.date_debut) humain('Date de fin de location absente ou incohérente.');
+    else if (joursEntre(d.date_debut, d.date_fin) > MAX_DUREE_LOCATION) humain(`Location de plus de ${MAX_DUREE_LOCATION} jours : à voir par un humain.`);
+    else if (!d.lieu) humain('Adresse de livraison absente.');
+    else {
+      const libres = machinesDisponibles(etat, cat.categorie, d.date_debut, d.date_fin);
+      if (libres.length < quantite) {
+        humain(`Pas assez de machines « ${cat.categorie} » libres du ${fr(d.date_debut)} au ${fr(d.date_fin)} : ${quantite} demandée(s), ${libres.length} libre(s).`);
+      } else {
+        alertes = alertesClient(etat, client.code, R);
+        const motifs = motifsPaiement(client.code);
+        const prevues = libres.slice(0, quantite);
+        const titre = String(d.lieu).split(',').pop().trim() || d.lieu;
+        plan = [{
+          op: 'contrat', client: client.code, contact_email: mail.de, contact_nom: analyse.nom_contact || mail.nom || '',
+          categorie: cat.categorie, quantite, date_debut: d.date_debut, date_fin: d.date_fin, adresse: d.lieu, titre,
+          telephone: d.telephone || '', paiement_avant_livraison: motifs.length > 0, motif_paiement: motifs.join(', '),
+        }];
+        actions = [
+          `Créer le contrat pour ${client.nom} (${client.code}) : ${quantite} × ${cat.categorie}, du ${fr(d.date_debut)} au ${fr(d.date_fin)}`,
+          `Machines libres pour cette période : ${prevues.map((x) => `${x.parc} (${x.modele})`).join(', ')}`,
+          `Livraison le ${fr(d.date_debut)} : ${d.lieu} (prix selon le tarif du client, à vérifier)`,
+        ];
+        faits = [
+          'Demande : nouvelle location, confirmée.',
+          `Matériel : ${quantite} × ${cat.categorie}.`,
+          `Période : du ${fr(d.date_debut)} au ${fr(d.date_fin)}.`,
+          `Livraison : le ${fr(d.date_debut)} à l'adresse ${d.lieu}. Nous assurons nous-mêmes le transport.`,
+          'Ne donne aucun prix.',
+        ];
+        if (motifs.length) {
+          actions.push(`Demander le paiement avant la livraison (${motifs.join(', ')})`);
+          faits.push('Paiement : précise que la livraison sera faite après réception du règlement.');
+        }
+      }
+    }
+  }
 }
 
 let statut = 'humain';
-if (actions.length && raisons.length === 0) statut = alertes.length ? 'alerte' : 'proposition';
+if (plan.length && raisons.length === 0) statut = alertes.length ? 'alerte' : 'proposition';
+
+// Commentaires internes qui seront écrits dans BLG au moment de l'exécution (aperçu).
+const commentaires = plan.map((op) => `${statut === 'alerte' ? '(si validé) ' : ''}${h} : ${texteCommentaire(op, { de: mail.de, valide: statut === 'alerte' })} / IA`);
 
 const decision = {
   statut,
   raisons,
   alertes,
   actions: statut === 'humain' ? [] : actions,
+  plan: statut === 'humain' ? [] : plan,
+  execution_simple: statut === 'proposition' && executionSimple,
   commentaires: statut === 'humain' ? [] : commentaires,
   faits: statut === 'humain' ? [] : faits,
   contrat: contrat ? { numero: contrat.numero, titre: contrat.titre, client: `${contrat.client.nom} (${contrat.client.code})` } : null,
+  client: client ? `${client.nom} (${client.code})` : null,
   machine: ligne ? `${ligne.machine.parc} – ${ligne.machine.modele} – n° série ${ligne.machine.serie}` : null,
 };
 return { json: { ...$json, decision } };

@@ -29,9 +29,17 @@ if (probleme) {
   decision.raisons = [...decision.raisons, `Rédaction de la réponse impossible : ${probleme}.`];
 }
 
-// Objet de la réponse : « Re: » + objet d'origine, précédé d'un avertissement en cas d'alerte client.
+// Objet de la réponse : « Re: » + objet d'origine, précédé d'un avertissement si l'action
+// attend une validation (alerte client, devis, nouveau contrat, ou exécution automatique coupée).
+// EXECUTION_BLG est fixé à la construction du workflow : vrai si cette version exécute les actions.
+const R = $('Réglages').first().json;
+const autoActive = ['oui', 'yes', 'true', '1'].includes(String(R.execution_auto ?? '').trim().toLowerCase());
+const sansClic = EXECUTION_BLG && autoActive && decision.statut === 'proposition' && decision.execution_simple;
+let prefixe = '';
+if (decision.statut === 'alerte') prefixe = '[ALERTE CLIENT - A VALIDER] ';
+else if (EXECUTION_BLG && decision.statut === 'proposition' && !sansClic) prefixe = '[A VALIDER] ';
 const objetOrigine = String(contexte.mail.objet || '').replace(/^(\s*re\s*:\s*)+/i, '');
-const objet_reponse = `${decision.statut === 'alerte' ? '[ALERTE CLIENT - A VALIDER] ' : ''}Re: ${objetOrigine}`;
+const objet_reponse = `${prefixe}Re: ${objetOrigine}`;
 
 // Jetons consommés, pour estimer le coût du mail dans le Journal.
 const u = rep.usage;

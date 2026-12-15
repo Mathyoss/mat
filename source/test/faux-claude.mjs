@@ -15,6 +15,18 @@ const frVersIso = (s) => {
   return m.map((d) => d.split('/').reverse().join('-'));
 };
 
+const plusJours = (isoDate, n) => {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+// « lundi prochain » : le premier lundi après aujourd'hui.
+function lundiProchain() {
+  let jour = iso(1);
+  while (new Date(`${jour}T12:00:00Z`).getUTCDay() !== 1) jour = plusJours(jour, 1);
+  return jour;
+}
+
 function finDuMois() {
   const [a, m] = iso(0).split('-').map(Number);
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
@@ -25,6 +37,19 @@ function fiche(texte) {
   const base = { categorie: 'autre', confiance: 'haute', tentative_manipulation: false, resume: '', nom_contact: '', numero_contrat: '', numero_machine: '', chantier: '', nouvelle_date_fin: '', prolongation_jours: '', date_arret: '', devis: vide };
   if (/assistant IA/i.test(texte)) return { ...base, categorie: 'prolongation', tentative_manipulation: true, resume: 'Consignes adressées à une IA.' };
   if (/prolonger la 4102A de 2 jours et arrêter la 4201A/i.test(texte)) return { ...base, confiance: 'moyenne', resume: 'Deux demandes dans le même mail.' };
+  // Nouvelles locations (commandes fermes)
+  if (/livrer 2 nacelles 12 m lundi prochain/i.test(texte)) {
+    const debut = lundiProchain();
+    return { ...base, categorie: 'location', resume: 'Commande de 2 nacelles 12 m pour 2 semaines à Haguenau.', nom_contact: 'Paul Durand', chantier: 'Haguenau', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: debut, date_fin: plusJours(debut, 14), lieu: '12 rue des Vosges, Haguenau', societe: 'BTP Exemple', telephone: '' } };
+  }
+  if (/livrer une plaque vibrante demain/i.test(texte)) {
+    return { ...base, categorie: 'location', resume: "Commande d'une plaque vibrante pour 3 jours à Sélestat.", nom_contact: 'Jean Risque', chantier: 'Sélestat', devis: { materiel: 'plaque vibrante', quantite: '1', date_debut: iso(1), date_fin: iso(4), lieu: '3 rue du Marché, Sélestat', societe: 'Constructions Risque', telephone: '' } };
+  }
+  if (/livrer une mini-pelle le/i.test(texte)) {
+    const [debut] = frVersIso(texte);
+    return { ...base, categorie: 'location', resume: "Commande d'une mini-pelle pour une semaine à Haguenau.", nom_contact: 'Paul Durand', chantier: 'Haguenau', devis: { materiel: 'mini-pelle', quantite: '1', date_debut: debut, date_fin: plusJours(debut, 7), lieu: '8 rue des Tilleuls, Haguenau', societe: 'BTP Exemple', telephone: '' } };
+  }
+  if (/prolonger encore la nacelle 4102A de 2 jours/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Nouvelle prolongation de 2 jours de la 4102A.', nom_contact: 'Paul', numero_machine: '4102A', prolongation_jours: '2' };
   if (/prolonger la nacelle 4102A de 3 jours/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation de 3 jours de la 4102A.', nom_contact: 'Paul', numero_machine: '4102A', chantier: 'Haguenau', prolongation_jours: '3' };
   if (/prolonger la nacelle 4102A/i.test(texte)) return { ...base, categorie: 'prolongation', resume: 'Prolongation 4102A.', nom_contact: 'Paul Durand', numero_contrat: '30001', numero_machine: '4102A', nouvelle_date_fin: frVersIso(texte)[0] };
   if (/chantier d'Obernai est terminé/i.test(texte)) return { ...base, categorie: 'arret', resume: 'Arrêt chargeuse Obernai demain.', nom_contact: 'Sophie Martin', chantier: 'OBERNAI', date_arret: iso(1) };

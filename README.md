@@ -1,6 +1,6 @@
 # Agent mails locations (version test)
 
-Un agent n8n qui lit les mails reçus et repère ceux qui concernent les locations (prolongation, arrêt, devis). Il retrouve le contrat et la machine dans BLG, vérifie tout avec des règles fixes, puis **prépare** :
+Un agent n8n qui lit les mails reçus et repère ceux qui concernent les locations (prolongation, arrêt, devis, nouvelle location). Il retrouve le contrat et la machine dans BLG, vérifie tout avec des règles fixes, puis **prépare** :
 - les actions BLG (repousser une date, arrêter une ligne, créer le bon de retour) ;
 - les lignes du commentaire interne, horodatées et signées « / IA » ;
 - une réponse en brouillon dans Outlook.
@@ -10,7 +10,7 @@ Un agent n8n qui lit les mails reçus et repère ceux qui concernent les locatio
 
 Fichier à importer dans n8n : [`n8n/agent-mails-locations.json`](n8n/agent-mails-locations.json)
 
-> **Test avec une boîte Gmail** : une seconde version, branchée sur une boîte Gmail de test, vous envoie pour chaque mail une **fiche de traitement** (ce que l'IA a compris, ce qu'elle propose, la réponse préparée, le coût). Mode d'emploi et mails de test prêts à envoyer : [TEST-GMAIL.md](TEST-GMAIL.md).
+> **Test avec une boîte Gmail** : une seconde version, branchée sur une boîte Gmail de test, **agit** dans le BLG simulé. Elle fait seule les prolongations et les arrêts sans alerte (avec le bon de retour). Pour les devis, les nouveaux contrats et les clients en alerte, elle attend votre clic sur **Valider** dans la **fiche de traitement** qu'elle vous envoie pour chaque mail. Mode d'emploi et mails de test prêts à envoyer : [TEST-GMAIL.md](TEST-GMAIL.md).
 
 ---
 
@@ -30,12 +30,14 @@ Mail reçu
 
 L'IA **ne décide jamais seule d'une action**. Elle remplit une fiche, puis des règles fixes vérifient que :
 
-- le mail parle bien d'une prolongation, d'un arrêt ou d'un devis (sinon, il est laissé à un humain) ;
+- le mail parle bien d'une prolongation, d'un arrêt, d'un devis ou d'une nouvelle location (sinon, il est laissé à un humain) ;
 - le mail ne contient pas de consignes adressées à l'IA (tentative de manipulation) ;
 - l'expéditeur est un **contact du contrat** (commercial, livraison ou signataire), contre l'usurpation. Le contact de facturation ne peut pas demander de prolongation ni d'arrêt ;
 - le contrat est en cours, **et la ligne de la machine aussi** : une machine déjà terminée ne bouge jamais ;
 - une seule machine est visée. Si le contrat a plusieurs machines en cours et que le mail ne dit pas laquelle, c'est un humain qui tranche ;
-- les dates sont cohérentes, et une prolongation ne dépasse pas la durée maximale fixée dans les réglages (30 jours par défaut).
+- les dates sont cohérentes, et une prolongation ne dépasse pas la durée maximale fixée dans les réglages (30 jours par défaut) ;
+- une prolongation ne chevauche pas une **réservation de la même machine** pour un autre client ;
+- pour une **nouvelle location** : l'expéditeur est un contact d'un client connu (s'il l'est de plusieurs, la société citée dans le mail tranche), le matériel existe dans le parc, et assez de machines sont libres sur la période (marge d'un jour pour le transport, machines du dépôt d'abord).
 
 **Alerte client** : si le client est **bloqué**, a des **factures impayées** depuis plus de 30 jours, ou une **note Coface inférieure à 5/10**, l'agent ne fait rien sans validation humaine. Il prépare quand même l'action et le brouillon de réponse, dont l'objet commence par **[ALERTE CLIENT - A VALIDER]**, pour que la personne n'ait plus qu'à décider. La note Coface n'existe que sur certaines fiches client : sans note, ce contrôle est simplement ignoré.
 
@@ -45,12 +47,13 @@ L'IA **ne décide jamais seule d'une action**. Elle remplit une fiche, puis des 
 
 ```
 08/12/26 14h32 : 4102A : PROLONGE DU 10/12 AU 13/12 (DEMANDE PAR MAIL DE CLIENT@EXEMPLE.FR) / IA
-08/12/26 14h32 : 4301A : ARRET DE LOCATION AU 09/12 + BON DE RETOUR CREE (DEMANDE PAR MAIL DE ...) / IA
+08/12/26 14h32 : 4301A : ARRET DE LOCATION AU 09/12 + BON DE RETOUR BR-0001 CREE (DEMANDE PAR MAIL DE ...) / IA
 08/12/26 14h32 : 4501A : PROLONGE DU 12/12 AU 15/12 (DEMANDE PAR MAIL DE ...) – PAIEMENT IMMEDIAT DEMANDE / IA
-08/12/26 14h32 : MAIL DE CONFIRMATION ENVOYE A CLIENT@EXEMPLE.FR / IA
+08/12/26 14h35 : CONTRAT CREE : 2 × NACELLES ... DU 14/12 AU 28/12, LIVRAISON ... (DEMANDE PAR MAIL DE ..., VALIDE PAR UN HUMAIN) / IA
+08/12/26 14h35 : REPONSE AU CLIENT PREPAREE EN BROUILLON POUR CLIENT@EXEMPLE.FR (A RELIRE PUIS ENVOYER) / IA
 ```
 
-Dans cette version de test, ces lignes sont seulement **affichées dans le Journal**. Elles seront écrites dans BLG quand l'API sera branchée.
+Dans la version Outlook, ces lignes sont seulement **affichées dans le Journal**. Dans la version Gmail de test, elles sont écrites dans le **BLG simulé**. Elles seront écrites dans le vrai BLG quand l'API sera branchée.
 
 Si Claude ne répond pas (panne, refus, réponse incomplète), le workflow réessaie 3 fois, puis le mail est laissé à un humain.
 
@@ -177,9 +180,10 @@ Une séance de test d'une vingtaine de mails coûte moins de 0,20 $.
 ## Prochaines étapes
 
 1. **Brancher l'API BLG en lecture** : chercher les vrais contrats, contacts, lignes machines, étiquettes client et factures à la place du BLG simulé.
-2. **Bouton de validation** : la personne reçoit la proposition avec « Valider / Refuser ». Si elle valide, l'agent exécute l'action dans BLG (dates, arrêt, bon de retour), écrit les commentaires internes et envoie la réponse.
-3. **Rappel du jour J** : chaque matin, un mail préparé pour chaque location qui se termine.
-4. **Passage à plusieurs boîtes mail.**
+2. **Brancher l'API BLG en écriture** : les actions faites aujourd'hui dans le BLG simulé (version Gmail : exécution automatique des cas simples, bouton « Valider / Refuser » pour les autres) seront faites dans BLG, d'abord sur un environnement de test.
+3. **Envoi automatique de la réponse** au client dans les cas simples, quand vous aurez assez confiance.
+4. **Rappel du jour J** : chaque matin, un mail préparé pour chaque location qui se termine.
+5. **Passage à plusieurs boîtes mail.**
 
 ---
 
@@ -201,4 +205,10 @@ Pour tester sans clé API, `source/test/faux-claude.mjs` imite l'API de Claude e
 
 ```bash
 node source/build.mjs test.json --test http://localhost:8787/v1/messages <id-identifiant-anthropic>
+```
+
+Les règles du BLG simulé et de l'exécution (prolongation, arrêt, bon de retour, nouveau contrat, validation, lien à usage unique, réservations) ont des tests rapides, sans n8n :
+
+```bash
+node source/test/test-blg.mjs
 ```
