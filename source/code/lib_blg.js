@@ -7,10 +7,19 @@
 // exécutions « en production » (workflow publié) : pendant un test manuel, tout est oublié à la fin.
 // Quand l'API BLG sera ouverte, ces fonctions seront remplacées par des appels à l'API.
 
-const VERSION_BLG = 2;
+const VERSION_BLG = 3;
 const CONTRAT_SANS_ADRESSE_TEST = '30006';
 // Une machine doit être rendue au moins la veille d'une nouvelle livraison (temps de transport).
 const MARGE_TRANSPORT_JOURS = 1;
+// Prix : tranches de durée du tarif (prix par jour dégressif), ancienneté maximale des prix
+// repris de l'historique, et écart maximal accepté entre un ancien prix et le tarif.
+const TRANCHES = [
+  { code: 'courte', libelle: '1 à 4 jours', max: 4 },
+  { code: 'semaine', libelle: '5 à 19 jours', max: 19 },
+  { code: 'mois', libelle: '20 jours et plus', max: Infinity },
+];
+const HISTORIQUE_MOIS = 24;
+const ECART_MAX_HISTORIQUE = 0.2;
 // Seuls ces contacts peuvent faire une demande (pas le contact de facturation).
 const ROLES_AUTORISES = ['commercial', 'livraison', 'signataire'];
 // Catégories du parc simulé, et mots qui permettent de les reconnaître dans une demande.
@@ -48,7 +57,7 @@ function horodatage() {
   return `${p.day}/${p.month}/${p.year} ${p.hour}h${p.minute}`;
 }
 const copie = (o) => JSON.parse(JSON.stringify(o));
-const simplifier = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const simplifier = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const compacter = (s) => simplifier(s).replace(/[^a-z0-9]/g, '');
 // Texte des commentaires internes : en majuscules, sans accents, sur une ligne.
 const majuscules = (s) => simplifier(s).toUpperCase().replace(/\s+/g, ' ').trim();
@@ -57,21 +66,39 @@ const majuscules = (s) => simplifier(s).toUpperCase().replace(/\s+/g, ' ').trim(
 function donneesDeBase() {
   const J = dateDuJour;
   const nacelle = 'Nacelles articulées Diesel ARD 12';
+  // Fiche client (la « page de l'entreprise » dans BLG) : étiquettes, note Coface, contrat cadre.
+  // La note Coface n'existe que sur certaines fiches client : null = pas de note.
+  // Contrat cadre : prix négociés par catégorie et par tranche de durée (prix par jour, HT).
   const clients = {
-    CL0001: { code: 'CL0001', nom: 'BTP EXEMPLE', etiquettes: ['Client'], note_coface: 7 },
-    // La note Coface n'existe que sur certaines fiches client : null = pas de note.
-    CL0002: { code: 'CL0002', nom: 'PAYSAGES MARTIN', etiquettes: ['Client'], note_coface: null },
-    CL0003: { code: 'CL0003', nom: 'CONSTRUCTIONS RISQUE', etiquettes: ['Bloqué', 'Client'], note_coface: 3 },
-    CL0004: { code: 'CL0004', nom: 'TRAVAUX AVANCE', etiquettes: ['Client', 'Paiement par avance'], note_coface: null },
-    CL0005: { code: 'CL0005', nom: 'ENTREPRISE TIERCE', etiquettes: ['Client'], note_coface: 8 },
+    CL0001: {
+      code: 'CL0001', nom: 'BTP EXEMPLE', etiquettes: ['Client'], note_coface: 7,
+      contrat_cadre: {
+        numero: 'CC-2026-014', debut: J(-200), fin: J(165), remarque: 'Transport offert au-delà de 10 jours de location',
+        prix: { [nacelle]: { courte: 105, semaine: 88, mois: 75 } },
+      },
+    },
+    CL0002: { code: 'CL0002', nom: 'PAYSAGES MARTIN', etiquettes: ['Client'], note_coface: null, contrat_cadre: null },
+    CL0003: { code: 'CL0003', nom: 'CONSTRUCTIONS RISQUE', etiquettes: ['Bloqué', 'Client'], note_coface: 3, contrat_cadre: null },
+    CL0004: {
+      code: 'CL0004', nom: 'TRAVAUX AVANCE', etiquettes: ['Client', 'Paiement par avance'], note_coface: null,
+      contrat_cadre: { numero: 'CC-2025-031', debut: J(-400), fin: J(-35), remarque: '', prix: { [nacelle]: { courte: 110, semaine: 92, mois: 80 } } },
+    },
+    CL0005: { code: 'CL0005', nom: 'ENTREPRISE TIERCE', etiquettes: ['Client'], note_coface: 8, contrat_cadre: null },
+  };
+  // Tarif général (prix par jour, HT), dégressif selon la durée de location.
+  const tarif_general = {
+    [nacelle]: { courte: 120, semaine: 100, mois: 85 },
+    'Chargeuses compactes': { courte: 160, semaine: 140, mois: 120 },
+    'Plaques vibrantes': { courte: 30, semaine: 25, mois: 20 },
+    'Mini-pelles 1,5 t': { courte: 130, semaine: 115, mois: 100 },
   };
   const contactsBtp = [
     { id: 'C000101', role: 'commercial', nom: 'M. Paul DURAND', email: 'client.test@exemple.fr' },
     { id: 'C000101', role: 'livraison', nom: 'M. Paul DURAND', email: 'client.test@exemple.fr' },
     { id: 'C000102', role: 'facturation', nom: 'Service comptabilité', email: 'compta@btp-exemple.fr' },
   ];
-  const ligne = (parc, serie, modele, categorie, statut, sortie, entree) => ({
-    machine: { parc, serie, modele }, categorie, statut, sortie, entree, arrete_au: statut === 'Terminé' ? entree : null,
+  const ligne = (parc, serie, modele, categorie, statut, sortie, entree, prix) => ({
+    machine: { parc, serie, modele }, categorie, statut, sortie, entree, arrete_au: statut === 'Terminé' ? entree : null, prix_jour_ht: prix,
   });
   const contrat = (numero, titre, client, adresse, gps, contacts, debut, fin, lignes, factures = []) => ({
     numero, titre, type: 'Location courte durée', statut: fin < J(0) ? 'Contrat terminé' : 'Contrat en cours', client,
@@ -80,46 +107,58 @@ function donneesDeBase() {
   });
   const contrats = [
     contrat('30001', 'HAGUENAU', 'CL0001', 'CHANTIER RN4 – ZONE ARTISANALE NORD, HAGUENAU', '48.8100, 7.7900', contactsBtp, J(-60), J(2), [
-      ligne('4101A', '0300000001', '340AJ', nacelle, 'Terminé', J(-60), J(-10)),
-      ligne('4102A', '0300000002', '340AJ', nacelle, 'En cours', J(-9), J(2)),
+      ligne('4101A', '0300000001', '340AJ', nacelle, 'Terminé', J(-60), J(-10), 75),
+      ligne('4102A', '0300000002', '340AJ', nacelle, 'En cours', J(-9), J(2), 88),
     ]),
     contrat('30002', 'STRASBOURG', 'CL0001', 'CHANTIER QUAI DES BATELIERS, STRASBOURG', '48.5800, 7.7500', contactsBtp, J(-20), J(10), [
-      ligne('4201A', 'MAN0000000001', 'MANGO12', nacelle, 'En cours', J(-20), J(10)),
-      ligne('4202A', '0300000003', '340AJ', nacelle, 'En cours', J(-15), J(10)),
+      ligne('4201A', 'MAN0000000001', 'MANGO12', nacelle, 'En cours', J(-20), J(10), 75),
+      ligne('4202A', '0300000003', '340AJ', nacelle, 'En cours', J(-15), J(10), 75),
     ]),
     contrat('30003', 'OBERNAI', 'CL0002', 'CHANTIER PARC MUNICIPAL, OBERNAI', '48.4600, 7.4800', [
       { id: 'C000201', role: 'commercial', nom: 'Mme Sophie MARTIN', email: 'martin.paysage@exemple.fr' },
       { id: 'C000201', role: 'livraison', nom: 'Mme Sophie MARTIN', email: 'martin.paysage@exemple.fr' },
-    ], J(-20), J(5), [ligne('4301A', 'CHG0000000001', 'S70', 'Chargeuses compactes', 'En cours', J(-20), J(5))]),
+    ], J(-20), J(5), [ligne('4301A', 'CHG0000000001', 'S70', 'Chargeuses compactes', 'En cours', J(-20), J(5), 120)]),
     contrat('30004', 'SELESTAT', 'CL0003', 'CHANTIER ROUTE DE COLMAR, SELESTAT', '48.2600, 7.4500', [
       { id: 'C000301', role: 'commercial', nom: 'M. Jean RISQUE', email: 'j.risque@constructions-risque.fr' },
-    ], J(-90), J(3), [ligne('4401A', '0300000004', '340AJ', nacelle, 'En cours', J(-90), J(3))], [
+    ], J(-90), J(3), [ligne('4401A', '0300000004', '340AJ', nacelle, 'En cours', J(-90), J(3), 85)], [
       { numero: 'FCL-EX-0001', date: J(-75), montant_ht: 1200 },
       { numero: 'FCL-EX-0002', date: J(-45), montant_ht: 950 },
     ]),
     contrat('30005', 'MOLSHEIM', 'CL0004', 'CHANTIER ECOLE JEAN MOULIN, MOLSHEIM', '48.5400, 7.4900', [
       { id: 'C000401', role: 'commercial', nom: 'Mme Lucie AVANCE', email: 'l.avance@travaux-avance.fr' },
-    ], J(-10), J(4), [ligne('4501A', '0300000005', '340AJ', nacelle, 'En cours', J(-10), J(4))]),
+    ], J(-10), J(4), [ligne('4501A', '0300000005', '340AJ', nacelle, 'En cours', J(-10), J(4), 92)]),
     contrat('30006', 'COLMAR', 'CL0005', 'CHANTIER AVENUE DE LA REPUBLIQUE, COLMAR', '48.0800, 7.3600', [
       { id: 'C000501', role: 'commercial', nom: 'M. Marc TIERS', email: 'm.tiers@entreprise-tierce.fr' },
-    ], J(-5), J(6), [ligne('4601A', '0300000006', '340AJ', nacelle, 'En cours', J(-5), J(6))]),
+    ], J(-5), J(6), [ligne('4601A', '0300000006', '340AJ', nacelle, 'En cours', J(-5), J(6), 100)]),
     contrat('29950', 'ROSHEIM', 'CL0002', 'CHANTIER RUE DU MOULIN, ROSHEIM', '48.5000, 7.4700', [
       { id: 'C000201', role: 'commercial', nom: 'Mme Sophie MARTIN', email: 'martin.paysage@exemple.fr' },
-    ], J(-80), J(-40), [ligne('4302A', 'PLQ0000000001', 'PV50', 'Plaques vibrantes', 'Terminé', J(-80), J(-40))]),
+    ], J(-80), J(-40), [ligne('4302A', 'PLQ0000000001', 'PV50', 'Plaques vibrantes', 'Terminé', J(-80), J(-40), 15)]),
+    // Anciens contrats terminés : l'historique des prix pratiqués.
+    contrat('29900', 'BRUMATH', 'CL0001', 'CHANTIER RUE DE LA GARE, BRUMATH', '48.7300, 7.7100', contactsBtp, J(-130), J(-123), [
+      ligne('4701A', 'MP00000000001', 'MP15', 'Mini-pelles 1,5 t', 'Terminé', J(-130), J(-123), 108),
+    ]),
+    contrat('29870', 'BARR', 'CL0002', 'CHANTIER LOTISSEMENT DES VIGNES, BARR', '48.4100, 7.4500', [
+      { id: 'C000201', role: 'commercial', nom: 'Mme Sophie MARTIN', email: 'martin.paysage@exemple.fr' },
+    ], J(-190), J(-180), [ligne('4303A', 'CHG0000000002', 'S70', 'Chargeuses compactes', 'Terminé', J(-190), J(-180), 132)]),
+    contrat('29910', 'SELESTAT', 'CL0003', 'CHANTIER ZONE ACTIVITES NORD, SELESTAT', '48.2700, 7.4600', [
+      { id: 'C000301', role: 'commercial', nom: 'M. Jean RISQUE', email: 'j.risque@constructions-risque.fr' },
+    ], J(-100), J(-97), [ligne('4304A', 'PLQ0000000002', 'PV50', 'Plaques vibrantes', 'Terminé', J(-100), J(-97), 27)]),
+    contrat('28800', 'WISSEMBOURG', 'CL0001', 'CHANTIER ROUTE DE LAUTERBOURG, WISSEMBOURG', '49.0300, 7.9500', contactsBtp, J(-900), J(-893), [
+      ligne('4702A', 'MP00000000002', 'MP15', 'Mini-pelles 1,5 t', 'Terminé', J(-900), J(-893), 70),
+    ]),
   ];
   // Le parc : les machines des contrats, plus des machines libres en dépôt.
   const parc = [];
-  for (const c of contrats) for (const l of c.lignes) parc.push({ ...l.machine, categorie: l.categorie });
-  parc.push(
+  const ajouterAuParc = (m) => {
+    if (!parc.some((x) => x.parc === m.parc)) parc.push(m);
+  };
+  for (const c of contrats) for (const l of c.lignes) ajouterAuParc({ ...l.machine, categorie: l.categorie });
+  [
     { parc: '4103A', serie: '0300000007', modele: '340AJ', categorie: nacelle },
     { parc: '4104A', serie: '0300000008', modele: '340AJ', categorie: nacelle },
-    { parc: '4303A', serie: 'CHG0000000002', modele: 'S70', categorie: 'Chargeuses compactes' },
-    { parc: '4304A', serie: 'PLQ0000000002', modele: 'PV50', categorie: 'Plaques vibrantes' },
-    { parc: '4701A', serie: 'MP00000000001', modele: 'MP15', categorie: 'Mini-pelles 1,5 t' },
-    { parc: '4702A', serie: 'MP00000000002', modele: 'MP15', categorie: 'Mini-pelles 1,5 t' },
-  );
+  ].forEach(ajouterAuParc);
   return {
-    clients, contrats, parc,
+    clients, contrats, parc, tarif_general,
     devis: [], bons_retour: [], en_attente: {},
     compteurs: { contrat: 30007, devis: 1, bon_retour: 1 },
   };
@@ -256,6 +295,97 @@ function alertesClient(etat, code, R) {
   return alertes;
 }
 
+// ───────────── Prix ─────────────
+const trancheDe = (jours) => TRANCHES.find((t) => jours <= t.max);
+const euros = (x) => `${Number(x).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`;
+const mediane = (valeurs) => {
+  const v = [...valeurs].sort((a, b) => a - b);
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+
+// Lignes passées ou en cours, de la même catégorie et de la même tranche de durée, depuis moins de
+// HISTORIQUE_MOIS mois. Avec un code client : seulement ce client. Les plus récentes d'abord.
+function historiquePrix(etat, categorie, tranche, code) {
+  const depuis = dateDuJour(-Math.round(HISTORIQUE_MOIS * 30.4));
+  const res = [];
+  for (const c of etat.contrats) {
+    if (code && c.client !== code) continue;
+    for (const l of c.lignes) {
+      if (l.categorie !== categorie || !l.prix_jour_ht || l.sortie < depuis) continue;
+      const jours = Math.max(1, joursEntre(l.sortie, l.arrete_au || l.entree));
+      if (trancheDe(jours).code !== tranche.code) continue;
+      res.push({ contrat: c.numero, client: c.client, machine: l.machine.parc, sortie: l.sortie, fin: l.arrete_au || l.entree, jours, prix: l.prix_jour_ht });
+    }
+  }
+  return res.sort((a, b) => (a.sortie < b.sortie ? 1 : a.sortie > b.sortie ? -1 : 0));
+}
+
+// Prix proposé pour une location (prix par jour, HT), calculé par des règles fixes, jamais par l'IA :
+//   1. le contrat cadre du client, s'il est en vigueur et prévoit cette catégorie ;
+//   2. sinon, le dernier prix pratiqué POUR CE CLIENT (même catégorie, même tranche de durée, moins
+//      de 2 ans), s'il reste à ±20 % du tarif (un écart plus grand peut être un geste exceptionnel) ;
+//   3. sinon, le tarif général.
+// Les prix des autres clients ne sont jamais repris : ils servent seulement de repère (médiane).
+function prixPropose(etat, code, categorie, debut, fin) {
+  const jours = Math.max(1, joursEntre(debut, fin));
+  const tranche = trancheDe(jours);
+  const tarif = (etat.tarif_general[categorie] || {})[tranche.code] || null;
+  const client = code ? etat.clients[code] : null;
+  const infos = [];
+  const resultat = (prix_jour, source, type) => {
+    const tous = historiquePrix(etat, categorie, tranche, null);
+    if (tous.length >= 2) infos.push(`Repère : prix médian pratiqué tous clients (${tranche.libelle}, ${HISTORIQUE_MOIS} mois) : ${euros(mediane(tous.map((h) => h.prix)))} HT/jour sur ${tous.length} location(s).`);
+    if (tarif && type !== 'tarif') infos.push(`Tarif général pour comparaison : ${euros(tarif)} HT/jour (${tranche.libelle}).`);
+    return { prix_jour: prix_jour, source, type, jours, tranche: tranche.libelle, montant: prix_jour ? prix_jour * jours : null, infos };
+  };
+  const cc = client && client.contrat_cadre;
+  if (cc) {
+    const prixCadre = (cc.prix[categorie] || {})[tranche.code];
+    if (cc.fin < dateDuJour()) infos.push(`Contrat cadre ${cc.numero} expiré le ${fr(cc.fin)} : ses prix négociés ne s'appliquent plus (à renégocier ?).`);
+    else if (prixCadre) {
+      if (cc.remarque) infos.push(`Contrat cadre ${cc.numero} : ${cc.remarque}.`);
+      return resultat(prixCadre, `contrat cadre ${cc.numero}, valable jusqu'au ${fr(cc.fin)}`, 'cadre');
+    } else infos.push(`Contrat cadre ${cc.numero} en vigueur, mais sans prix négocié pour « ${categorie} ».`);
+  }
+  if (code) {
+    const h = historiquePrix(etat, categorie, tranche, code)[0];
+    if (h) {
+      const ecart = tarif ? (h.prix - tarif) / tarif : 0;
+      if (Math.abs(ecart) <= ECART_MAX_HISTORIQUE) {
+        return resultat(h.prix, `dernier prix pratiqué pour ce client : contrat ${h.contrat}, ${h.jours} jours à partir du ${fr(h.sortie)}`, 'historique');
+      }
+      infos.push(`Ancien prix de ${euros(h.prix)} HT/jour (contrat ${h.contrat}) à ${Math.round(ecart * 100)} % du tarif : pas repris automatiquement, à vérifier.`);
+    }
+  }
+  if (tarif) return resultat(tarif, `tarif général, ${tranche.libelle}`, 'tarif');
+  return resultat(null, 'aucun prix trouvé : à compléter', 'aucun');
+}
+// Estimation seulement : le montant exact sera calculé par BLG (jours facturés, transport, options).
+const textePrix = (p, quantite = 1) =>
+  p.prix_jour
+    ? `${euros(p.prix_jour)} HT/jour par machine (${p.source}) – estimation : ${p.jours} jours${quantite > 1 ? ` × ${quantite} machines` : ''} ≈ ${euros(p.prix_jour * p.jours * quantite)} HT, hors transport`
+    : `prix à compléter (${p.source})`;
+
+// La « page de l'entreprise » dans BLG, en quelques lignes.
+function resumeClient(etat, code) {
+  const cl = etat.clients[code];
+  if (!cl) return '';
+  const lignes = [`${cl.nom} (${cl.code}) – étiquettes : ${cl.etiquettes.join(', ') || 'aucune'} – Coface : ${typeof cl.note_coface === 'number' ? cl.note_coface + '/10' : 'pas de note'}`];
+  const cc = cl.contrat_cadre;
+  if (!cc) lignes.push('Pas de contrat cadre.');
+  else {
+    const etatCc = cc.fin < dateDuJour() ? `EXPIRÉ depuis le ${fr(cc.fin)}` : `valable du ${fr(cc.debut)} au ${fr(cc.fin)}`;
+    lignes.push(`Contrat cadre ${cc.numero} : ${etatCc}${cc.remarque ? ` – ${cc.remarque}` : ''}`);
+    for (const [cat, p] of Object.entries(cc.prix)) {
+      lignes.push(`   • ${cat} : ${TRANCHES.map((t) => `${t.libelle} ${p[t.code] ? euros(p[t.code]) : '—'}`).join(' ; ')} (HT/jour)`);
+    }
+  }
+  const factures = etat.contrats.filter((c) => c.client === code).flatMap((c) => c.factures_non_payees || []);
+  if (factures.length) lignes.push(`Factures non payées : ${factures.map((f) => `${f.numero} (${euros(f.montant_ht)} HT, ${fr(f.date)})`).join(', ')}`);
+  return lignes.join('\n');
+}
+
 // ───────────── Écritures ─────────────
 // Texte du commentaire interne d'une action (sans l'horodatage ni la signature « / IA »).
 function texteCommentaire(op, ctx) {
@@ -268,10 +398,12 @@ function texteCommentaire(op, ctx) {
     return `${op.machine} : ARRET DE LOCATION AU ${jm(op.date)} + BON DE RETOUR ${op.numero_bon ? op.numero_bon + ' ' : ''}CREE (${qui})${remarque}`;
   }
   if (op.op === 'devis') {
-    return `DEVIS ${op.numero ? op.numero + ' ' : ''}CREE EN BROUILLON, PRIX A COMPLETER : ${op.quantite || '?'} × ${majuscules(op.materiel)} (${qui})${remarque}`;
+    const prix = op.prix_jour ? `PRIX PROPOSE ${op.prix_jour} € HT/J (${majuscules(op.type_prix_libelle || '')}), A VERIFIER` : 'PRIX A COMPLETER';
+    return `DEVIS ${op.numero ? op.numero + ' ' : ''}CREE EN BROUILLON, ${prix} : ${op.quantite || '?'} × ${majuscules(op.materiel)} (${qui})${remarque}`;
   }
   if (op.op === 'contrat') {
-    return `CONTRAT CREE : ${op.quantite} × ${majuscules(op.categorie)} DU ${jm(op.date_debut)} AU ${jm(op.date_fin)}, LIVRAISON ${majuscules(op.adresse)} (${qui})${op.paiement_avant_livraison ? ' – PAIEMENT AVANT LIVRAISON DEMANDE' : ''}${remarque}`;
+    const prix = op.prix_jour ? `, ${op.prix_jour} € HT/J (${majuscules(op.type_prix_libelle || '')})` : ', PRIX A COMPLETER';
+    return `CONTRAT CREE : ${op.quantite} × ${majuscules(op.categorie)} DU ${jm(op.date_debut)} AU ${jm(op.date_fin)}${prix}, LIVRAISON ${majuscules(op.adresse)} (${qui})${op.paiement_avant_livraison ? ' – PAIEMENT AVANT LIVRAISON DEMANDE' : ''}${remarque}`;
   }
   return `${op.op} (${qui})`;
 }
@@ -333,10 +465,12 @@ function appliquerPlan(etatActuel, plan, ctx) {
       ciblePrincipale = ciblePrincipale || c;
     } else if (op.op === 'devis') {
       const numero = `DV-${String(etat.compteurs.devis++).padStart(4, '0')}`;
-      const devis = { ...op, numero, statut: 'Brouillon (prix à compléter)', cree_le: h, commentaires: [] };
+      const devis = {
+        ...op, numero, statut: op.prix_jour ? 'Brouillon (prix proposé, à vérifier)' : 'Brouillon (prix à compléter)', cree_le: h, commentaires: [],
+      };
       delete devis.op;
       etat.devis.push(devis);
-      faits.push(`Devis ${numero} créé en brouillon (prix à compléter) : ${op.quantite || '?'} × ${op.materiel}.`);
+      faits.push(`Devis ${numero} créé en brouillon : ${op.quantite || '?'} × ${op.materiel}${op.prix_jour ? `, ${euros(op.prix_jour)} HT/jour (${op.source_prix})` : ', prix à compléter'}.`);
       noter(devis, texteCommentaire({ ...op, numero }, ctx));
       touches.push({ type: 'devis', numero });
       ciblePrincipale = ciblePrincipale || devis;
@@ -367,12 +501,14 @@ function appliquerPlan(etatActuel, plan, ctx) {
         lignes: machines.map((m) => ({
           machine: { parc: m.parc, serie: m.serie, modele: m.modele }, categorie: m.categorie,
           statut: op.date_debut <= dateDuJour() ? 'En cours' : 'Réservé', sortie: op.date_debut, entree: op.date_fin, arrete_au: null,
+          prix_jour_ht: op.prix_jour || null,
         })),
         commentaires: [],
       };
       etat.contrats.push(nouveau);
       faits.push(`Contrat ${numero} créé pour ${etat.clients[op.client].nom} : ${machines.map((m) => `${m.parc} (${m.modele})`).join(', ')}, du ${fr(op.date_debut)} au ${fr(op.date_fin)}.`);
       faits.push(`Livraison prévue le ${fr(op.date_debut)} : ${op.adresse}.`);
+      faits.push(op.prix_jour ? `Prix : ${euros(op.prix_jour)} HT/jour par machine (${op.source_prix}).` : 'Prix : à compléter dans BLG.');
       if (op.paiement_avant_livraison) faits.push(`Paiement avant livraison demandé (${op.motif_paiement}).`);
       noter(nouveau, texteCommentaire(op, ctx));
       touches.push({ type: 'contrat', numero });
@@ -404,7 +540,7 @@ function resumeEtat(etat, touches) {
       for (const l of c.lignes) {
         const periode =
           l.statut === 'Terminé' ? `rendue le ${fr(l.entree)}` : l.statut === 'Arrêté' ? `arrêtée au ${fr(l.arrete_au)}` : l.statut === 'Réservé' ? `livraison le ${fr(l.sortie)}, jusqu'au ${fr(l.entree)}` : `du ${fr(l.sortie)} au ${fr(l.entree)}`;
-        lignes.push(`   • ${l.machine.parc} (${l.machine.modele}) : ${l.statut}, ${periode}`);
+        lignes.push(`   • ${l.machine.parc} (${l.machine.modele}) : ${l.statut}, ${periode}${l.prix_jour_ht ? `, ${euros(l.prix_jour_ht)} HT/jour` : ''}`);
       }
       const derniers = (c.commentaires || []).slice(-4);
       if (derniers.length) {
@@ -418,7 +554,7 @@ function resumeEtat(etat, touches) {
       const d = etat.devis.find((x) => x.numero === t.numero);
       if (!d) continue;
       const cl = d.client ? etat.clients[d.client] : null;
-      lignes.push(`Devis ${d.numero} – ${d.statut} – ${cl ? cl.nom : d.societe || d.demandeur} : ${d.quantite || '?'} × ${d.materiel}${d.date_debut ? `, du ${fr(d.date_debut)} au ${fr(d.date_fin)}` : ''}${d.lieu ? `, ${d.lieu}` : ''}`);
+      lignes.push(`Devis ${d.numero} – ${d.statut} – ${cl ? cl.nom : d.societe || d.demandeur} : ${d.quantite || '?'} × ${d.materiel}${d.date_debut ? `, du ${fr(d.date_debut)} au ${fr(d.date_fin)}` : ''}${d.lieu ? `, ${d.lieu}` : ''}${d.prix_jour ? ` – ${euros(d.prix_jour)} HT/jour (${d.source_prix})` : ''}`);
     }
   }
   return lignes.join('\n');

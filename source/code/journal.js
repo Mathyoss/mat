@@ -148,6 +148,7 @@ return {
     Alertes: liste(decision.alertes),
     Contrat: contrat,
     Machine: decision.machine || '—',
+    'Fiche client BLG': decision.fiche_client || '—',
     'Actions BLG': liste(decision.actions),
     'Actions BLG – état': etatActions,
     'Fait dans BLG': liste(execution && execution.faits),

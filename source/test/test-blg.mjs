@@ -81,6 +81,10 @@ await test('nouvelle location : en attente, machines du dépôt proposées, lien
   assert.match(r.execution.lien_valider, /^http:\/\/n8n\.test\/form\/validation-agent-mails\?reference=[a-z0-9]{20,}&decision=Valider$/);
   // Machines au dépôt (la 4101A est rendue), jamais la 4102A encore louée.
   assert.match(r.decision.actions[1], /4101A.*4103A/);
+  // Prix du contrat cadre de BTP EXEMPLE, tranche « 5 à 19 jours ».
+  assert.equal(r.decision.plan[0].prix_jour, 88);
+  assert.match(r.decision.actions.join(' '), /88 € HT\/jour par machine \(contrat cadre CC-2026-014.*14 jours × 2 machines ≈ 2\s?464 € HT/);
+  assert.match(r.decision.fiche_client, /Contrat cadre CC-2026-014 : valable/);
   lienContrat = r.execution.lien_valider;
 });
 
@@ -91,6 +95,8 @@ await test('validation : contrat créé avec les machines du dépôt, remarque d
   assert.deepEqual(c.lignes.map((l) => l.statut), ['Réservé', 'Réservé']);
   assert.deepEqual(c.lignes.map((l) => l.machine.parc), ['4101A', '4103A']);
   assert.match(c.commentaires[0], /VALIDE PAR UN HUMAIN\) – REMARQUE : LIVRAISON LE MATIN \/ IA$/);
+  assert.match(c.commentaires[0], /88 € HT\/J \(CONTRAT CADRE\)/);
+  assert.deepEqual(c.lignes.map((l) => l.prix_jour_ht), [88, 88]);
   assert.equal(v.confirmation_a, 'boite@test.example');
 });
 
@@ -147,6 +153,37 @@ await test('nouvelle location : client inconnu ou ambigu laissé à un humain', 
   assert.match(sansSociete.decision.raisons[0], /plusieurs clients/);
   const autreHauteur = await traiter({ categorie: 'location', devis: { materiel: 'nacelle 20 m', quantite: '1', date_debut: J(3), date_fin: J(5), lieu: 'Colmar', societe: 'BTP Exemple', telephone: '' } });
   assert.match(autreHauteur.decision.raisons[0], /20 m/);
+});
+
+const devis = (materiel, societe, debut, fin) =>
+  traiter({ categorie: 'devis', devis: { materiel, quantite: '1', date_debut: debut, date_fin: fin, lieu: 'Haguenau', societe, telephone: '' } });
+
+await test('prix : sans prix négocié pour la catégorie, le dernier prix du client est repris (moins de 2 ans)', async () => {
+  const r = await devis('mini-pelle', 'BTP Exemple', J(10), J(17));
+  assert.equal(r.decision.plan[0].prix_jour, 108); // contrat 29900 ; le 28800 (70 €, il y a plus de 2 ans) est ignoré
+  assert.match(r.decision.actions.join(' '), /dernier prix pratiqué pour ce client : contrat 29900/);
+  assert.match(r.decision.actions.join(' '), /sans prix négocié pour « Mini-pelles 1,5 t »/);
+});
+
+await test('prix : un ancien prix trop éloigné du tarif n’est pas repris', async () => {
+  const r = await devis('plaque vibrante', 'Paysages Martin', J(10), J(40));
+  assert.equal(r.decision.plan[0].prix_jour, 20); // tarif « 20 jours et plus » ; l'ancien prix de 15 € est à -25 %
+  assert.match(r.decision.actions.join(' '), /Ancien prix de 15 € HT\/jour \(contrat 29950\) à -25 % du tarif : pas repris/);
+});
+
+await test('prix : contrat cadre expiré signalé, tarif général appliqué', async () => {
+  const r = await devis('nacelle 12 m', 'Travaux Avance', J(10), J(13));
+  assert.equal(r.decision.plan[0].prix_jour, 120);
+  assert.match(r.decision.actions.join(' '), /Contrat cadre CC-2025-031 expiré/);
+  assert.match(r.decision.fiche_client, /EXPIRÉ/);
+});
+
+await test('prix : un prospect inconnu a le tarif général, jamais les prix d’un autre client', async () => {
+  const r = await traiter({ categorie: 'devis', devis: { materiel: 'nacelle 12 m', quantite: '2', date_debut: J(10), date_fin: J(24), lieu: 'Colmar', societe: 'Bati Plus', telephone: '' } });
+  assert.equal(r.decision.plan[0].client, null);
+  assert.equal(r.decision.plan[0].prix_jour, 100);
+  assert.match(r.decision.actions.join(' '), /tarif général, 5 à 19 jours/);
+  assert.match(r.decision.actions.join(' '), /Repère : prix médian pratiqué tous clients/);
 });
 
 function ajouter(iso, n) {

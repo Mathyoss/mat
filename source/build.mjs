@@ -151,6 +151,8 @@ Données inventées, même structure que BLG (contrat → lignes machines) :
 - **30006** COLMAR (ENTREPRISE TIERCE) : **4601A en cours**
 - **29950** ROSHEIM : contrat terminé
 - Machines libres : nacelles 4101A, 4103A, 4104A ; chargeuse 4303A ; plaques 4302A, 4304A ; mini-pelles 4701A, 4702A
+- Fiches clients : **BTP EXEMPLE** a un contrat cadre (CC-2026-014, prix négociés nacelles) ; celui de **TRAVAUX AVANCE** est expiré
+- Anciens contrats terminés (29900, 29870, 29910, 28800, 29950) : l'historique des prix
 
 L'adresse \`email_client_test\` est contact de tous ces contrats, **sauf le 30006** (pour tester un expéditeur non autorisé).
 ${gmail ? `
@@ -168,7 +170,9 @@ Une action n'est préparée que si :
 
 ⚠️ **Alerte** (un humain décide) si le client est bloqué, a des impayés ou une note Coface < 5/10.
 
-💶 **Paiement immédiat demandé** pour ces clients et pour l'étiquette « Paiement par avance ».${gmail ? `
+💶 **Paiement immédiat demandé** pour ces clients et pour l'étiquette « Paiement par avance ».
+
+🏷️ **Prix proposé** (devis, nouveau contrat) : contrat cadre, sinon dernier prix du même client (même machine, même durée, < 2 ans, ±20 % du tarif), sinon tarif général. Jamais le prix d'un autre client.${gmail ? `
 
 ### ⚙️ Exécution
 - Prolongation ou arrêt **sans alerte** : fait tout seul (réglage \`execution_auto\` = oui).

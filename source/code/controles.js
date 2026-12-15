@@ -31,6 +31,16 @@ const humain = (raison) => {
   raisons.push(raison);
   return null;
 };
+// Libellé court de l'origine du prix, pour le commentaire interne.
+const ORIGINE_PRIX = { cadre: 'contrat cadre', historique: 'dernier prix client', tarif: 'tarif general' };
+// Prix proposé (règles fixes) : lignes lisibles pour la fiche, et champs ajoutés à l'action BLG.
+function prixPourAction(code, categorie, debut, fin, quantite) {
+  const p = prixPropose(etat, code, categorie, debut, fin);
+  return {
+    lignes: [`Prix proposé : ${textePrix(p, quantite)}`, ...p.infos.map((x) => `ℹ️ ${x}`)],
+    champs: { prix_jour: p.prix_jour, source_prix: p.source, type_prix_libelle: ORIGINE_PRIX[p.type] || '', jours: p.jours },
+  };
+}
 
 // 1. Retrouver le contrat visé par le mail.
 function trouverContrat() {
@@ -183,12 +193,18 @@ if (analyse.erreur) {
     if (!d.quantite) manquant.push('la quantité');
     const periode = d.date_debut && d.date_fin ? `du ${fr(d.date_debut)} au ${fr(d.date_fin)}` : 'non précisée';
     const pour = client ? `${client.nom} (${client.code})` : d.societe || mail.de;
+    const cat = categorieDemandee(d.materiel);
+    const nb = parseInt(String(d.quantite || '1').replace(/\D/g, '') || '1', 10) || 1;
+    const prix = !cat.erreur && d.date_debut && d.date_fin ? prixPourAction(client ? client.code : null, cat.categorie, d.date_debut, d.date_fin, nb) : null;
     plan = [{
       op: 'devis', client: client ? client.code : null, demandeur: mail.de, nom: analyse.nom_contact || mail.nom || '',
       societe: d.societe || '', materiel: d.materiel, quantite: d.quantite || '', date_debut: d.date_debut || '',
-      date_fin: d.date_fin || '', lieu: d.lieu || '', telephone: d.telephone || '',
+      date_fin: d.date_fin || '', lieu: d.lieu || '', telephone: d.telephone || '', ...(prix ? prix.champs : {}),
     }];
-    actions = [`Créer un devis brouillon pour ${pour} : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}, période ${periode}${d.lieu ? ', ' + d.lieu : ''} (prix à compléter par un humain)`];
+    actions = [
+      `Créer un devis brouillon pour ${pour} : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}, période ${periode}${d.lieu ? ', ' + d.lieu : ''}`,
+      ...(prix ? prix.lignes : [`Prix : à compléter par un humain (${cat.erreur ? cat.erreur : 'dates à préciser'})`]),
+    ];
     faits = [
       'Demande : devis pour une nouvelle location, bien reçue. Le devis est en préparation et sera envoyé par un collaborateur.',
       `Matériel : ${d.quantite ? d.quantite + ' × ' : ''}${d.materiel}.`,
@@ -223,15 +239,18 @@ if (analyse.erreur) {
         const motifs = motifsPaiement(client.code);
         const prevues = libres.slice(0, quantite);
         const titre = String(d.lieu).split(',').pop().trim() || d.lieu;
+        const prix = prixPourAction(client.code, cat.categorie, d.date_debut, d.date_fin, quantite);
         plan = [{
           op: 'contrat', client: client.code, contact_email: mail.de, contact_nom: analyse.nom_contact || mail.nom || '',
           categorie: cat.categorie, quantite, date_debut: d.date_debut, date_fin: d.date_fin, adresse: d.lieu, titre,
           telephone: d.telephone || '', paiement_avant_livraison: motifs.length > 0, motif_paiement: motifs.join(', '),
+          ...prix.champs,
         }];
         actions = [
           `Créer le contrat pour ${client.nom} (${client.code}) : ${quantite} × ${cat.categorie}, du ${fr(d.date_debut)} au ${fr(d.date_fin)}`,
           `Machines libres pour cette période : ${prevues.map((x) => `${x.parc} (${x.modele})`).join(', ')}`,
-          `Livraison le ${fr(d.date_debut)} : ${d.lieu} (prix selon le tarif du client, à vérifier)`,
+          `Livraison le ${fr(d.date_debut)} : ${d.lieu}`,
+          ...prix.lignes,
         ];
         faits = [
           'Demande : nouvelle location, confirmée.',
@@ -266,6 +285,7 @@ const decision = {
   faits: statut === 'humain' ? [] : faits,
   contrat: contrat ? { numero: contrat.numero, titre: contrat.titre, client: `${contrat.client.nom} (${contrat.client.code})` } : null,
   client: client ? `${client.nom} (${client.code})` : null,
+  fiche_client: resumeClient(etat, contrat ? contrat.client.code : client ? client.code : ''),
   machine: ligne ? `${ligne.machine.parc} – ${ligne.machine.modele} – n° série ${ligne.machine.serie}` : null,
 };
 return { json: { ...$json, decision } };

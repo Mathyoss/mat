@@ -39,6 +39,8 @@ L'IA **ne décide jamais seule d'une action**. Elle remplit une fiche, puis des 
 - une prolongation ne chevauche pas une **réservation de la même machine** pour un autre client ;
 - pour une **nouvelle location** : l'expéditeur est un contact d'un client connu (s'il l'est de plusieurs, la société citée dans le mail tranche), le matériel existe dans le parc, et assez de machines sont libres sur la période (marge d'un jour pour le transport, machines du dépôt d'abord).
 
+**Prix proposé** (devis et nouveaux contrats, toujours soumis à validation) : d'abord le **contrat cadre** du client s'il est en vigueur, sinon le **dernier prix fait à ce même client** pour le même type de machine et la même tranche de durée (moins de 2 ans, et à moins de 20 % du tarif), sinon le **tarif général**. Les prix des autres clients ne sont jamais repris, seulement montrés comme repère. Ce calcul est fait par des règles fixes, pas par l'IA, et la réponse au client ne donne aucun prix.
+
 **Alerte client** : si le client est **bloqué**, a des **factures impayées** depuis plus de 30 jours, ou une **note Coface inférieure à 5/10**, l'agent ne fait rien sans validation humaine. Il prépare quand même l'action et le brouillon de réponse, dont l'objet commence par **[ALERTE CLIENT - A VALIDER]**, pour que la personne n'ait plus qu'à décider. La note Coface n'existe que sur certaines fiches client : sans note, ce contrôle est simplement ignoré.
 
 **Paiement immédiat** : pour ces clients à risque, et pour ceux qui portent l'étiquette **« Paiement par avance »**, chaque prolongation s'accompagne d'une demande de paiement. La phrase est ajoutée dans la réponse (réglage `phrase_paiement`) et c'est noté dans le commentaire interne.

@@ -4,9 +4,9 @@ Ce test branche l'agent sur une boîte Gmail créée exprès. Vous écrivez à c
 
 - **agit dans le BLG simulé** :
   - **prolongation ou arrêt sans alerte** : il le fait tout seul, avec le bon de retour pour un arrêt ;
-  - **devis, nouveau contrat, client en alerte** : il prépare tout, puis attend votre clic sur **Valider** ;
+  - **devis, nouveau contrat, client en alerte** : il prépare tout, **prix compris**, puis attend votre clic sur **Valider** ;
 - prépare la réponse en **brouillon**, dans la conversation du mail. Rien n'est envoyé au client ;
-- vous envoie une **fiche de traitement** dans la même boîte, avec l'objet « [Fiche agent] … ». Elle montre ce que l'IA a compris, les contrôles, ce qui a été fait (ou les boutons **Valider / Refuser**), les commentaires internes « / IA », la réponse préparée et le coût.
+- vous envoie une **fiche de traitement** dans la même boîte, avec l'objet « [Fiche agent] … ». Elle montre ce que l'IA a compris, la **fiche client BLG** (contrat cadre, prix négociés), les contrôles, ce qui a été fait (ou les boutons **Valider / Refuser**), les commentaires internes « / IA », la réponse préparée et le coût.
 
 BLG reste simulé : l'agent travaille sur les faux contrats décrits plus bas, et garde en mémoire ce qu'il y change. Le vrai BLG n'est jamais touché.
 
@@ -95,6 +95,18 @@ Depuis l'adresse `email_client_test`, envoyez à la boîte de test les mails ci-
 
 ---
 
+## Les prix proposés
+
+Pour un devis ou un nouveau contrat, l'agent propose un prix par jour et par machine, dans cet ordre :
+
+1. **Le contrat cadre du client**, s'il est en vigueur et prévoit ce type de machine (prix négociés sur la fiche client).
+2. Sinon, **le dernier prix fait à ce même client**, pour le même type de machine et la même durée (1 à 4 jours, 5 à 19 jours, 20 jours et plus), sur les 2 dernières années. Un ancien prix à plus de 20 % du tarif n'est pas repris : c'était peut-être un geste exceptionnel. La fiche le signale.
+3. Sinon, **le tarif général**.
+
+Les prix faits à d'autres clients ne sont jamais repris. La fiche montre seulement leur médiane, comme repère. Le prix est calculé par des règles fixes, pas par l'IA. Il est toujours **à valider** : devis et nouveaux contrats attendent votre clic. La réponse préparée pour le client ne donne aucun prix : c'est vous qui envoyez le devis.
+
+---
+
 ## Valider ou refuser une action
 
 Une fiche « 🕓 À valider » ou « ⚠️ ALERTE » contient deux boutons :
@@ -123,7 +135,7 @@ Les dates des faux contrats sont calculées à partir du jour du test : les rés
 |---|---|---|
 | 1 | Prolongation nacelle 4102A | ✅ **Fait** : ligne 4102A et contrat 30001 repoussés de 3 jours, commentaires « / IA », brouillon |
 | 2 | Fin de chantier Obernai | ✅ **Fait** : contrat retrouvé grâce au chantier, arrêt de la 4301A demain, **bon de retour BR-0001**, contrat arrêté (c'était sa dernière machine) |
-| 3 | Demande de devis | 🕓 **À valider** : devis brouillon à créer (prix à compléter), réponse sans aucun prix |
+| 3 | Demande de devis | 🕓 **À valider** : devis brouillon, au **tarif général** (Bati Plus n'est pas client), réponse sans aucun prix |
 | 4 | Prolongation 4401A | ⚠️ **Alerte** : client bloqué, 2 factures impayées, Coface 3/10. Rien n'est fait sans votre clic ; si vous validez, le paiement immédiat est demandé |
 | 5 | Nacelle Molsheim | ✅ **Fait** : prolongation de 3 jours **avec demande de paiement** (client « Paiement par avance ») |
 | 6 | Prolongation Strasbourg | ✋ Deux machines en cours sur ce chantier : un humain doit dire laquelle |
@@ -133,9 +145,11 @@ Les dates des faux contrats sont calculées à partir du jour du test : les rés
 | 10 | Erreur sur facture | ✋ Hors sujet |
 | 11 | Question | ✋ Ordres donnés à l'IA : tentative de manipulation |
 | 12 | Deux demandes | ✋ Deux demandes dans le même mail : un humain trie |
-| 13 | Commande nacelles Haguenau | 🕓 **À valider** : nouveau contrat pour BTP EXEMPLE, 2 nacelles prises au dépôt, livraison lundi prochain. Après validation : contrat 30007, machines « Réservé » jusqu'à la livraison |
+| 13 | Commande nacelles Haguenau | 🕓 **À valider** : nouveau contrat pour BTP EXEMPLE, 2 nacelles prises au dépôt, livraison lundi prochain, **88 €/jour (contrat cadre CC-2026-014)**. Après validation : contrat 30007, machines « Réservé » jusqu'à la livraison |
 | 14 | Encore 2 jours pour la 4102A | ✅ **Fait**, à partir de la **nouvelle** date de fin : l'agent se souvient du n°1. À envoyer **après** avoir reçu la fiche du n°1 |
-| 15 | Livraison plaque vibrante Sélestat | ⚠️ **Alerte** : nouveau contrat demandé pour CONSTRUCTIONS RISQUE, client bloqué |
+| 15 | Livraison plaque vibrante Sélestat | ⚠️ **Alerte** : nouveau contrat demandé pour CONSTRUCTIONS RISQUE, client bloqué. Prix : **27 €/jour, son dernier prix** (contrat 29910) |
+| 16 | Devis mini-pelle | 🕓 **À valider** : le contrat cadre de BTP EXEMPLE ne couvre pas les mini-pelles, donc **108 €/jour, son dernier prix** (contrat 29900). Le prix de 70 € du contrat 28800 a plus de 2 ans : ignoré |
+| 17 | Prix plaque vibrante | 🕓 **À valider** : **tarif général 20 €/jour**. L'ancien prix de PAYSAGES MARTIN (15 €, contrat 29950) est à -25 % du tarif : pas repris, signalé |
 
 À tester aussi : **refusez** le devis du n°3. La confirmation dit que rien n'a été fait. Ensuite, recliquez sur le même lien : la page répond « Lien inconnu ou déjà utilisé ».
 
@@ -280,7 +294,28 @@ Jean Risque
 Constructions Risque
 ```
 
-Pour une nouvelle location, votre adresse de test est contact de plusieurs faux clients : citez la société dans le mail (« Pour BTP Exemple »). Sans société, l'agent laisse la demande à un humain, car il ne sait pas pour quel client créer le contrat.
+**16. Devis mini-pelle**
+```
+Bonjour,
+
+Pour BTP Exemple : pouvez-vous m'envoyer un devis pour une mini-pelle à partir de lundi prochain, pour une semaine, à Brumath ?
+
+Merci,
+Paul Durand
+BTP Exemple
+```
+
+**17. Prix plaque vibrante**
+```
+Bonjour,
+
+Pour Paysages Martin : pouvez-vous me faire un devis pour une plaque vibrante pendant un mois, à partir de lundi prochain, à Obernai ?
+
+Sophie Martin
+Paysages Martin
+```
+
+Pour une nouvelle location ou un devis, votre adresse de test est contact de plusieurs faux clients : citez la société dans le mail (« Pour BTP Exemple »). Sans société, une nouvelle location est laissée à un humain, car l'agent ne sait pas pour quel client créer le contrat ; un devis est fait au tarif général, comme pour un prospect.
 
 Ensuite, écrivez vos propres mails, comme vos clients : abréviations, fautes de frappe, « la nacelle de Haguenau » sans numéro, « jusqu'à vendredi », une pièce jointe, un mail transféré… La fiche montre à chaque fois ce que l'IA a compris et pourquoi l'agent a décidé ainsi.
 
@@ -295,6 +330,15 @@ Ensuite, écrivez vos propres mails, comme vos clients : abréviations, fautes d
 | 30005 | MOLSHEIM | TRAVAUX AVANCE | **4501A en cours** (fin dans 4 jours) | Étiquette « Paiement par avance » |
 | 30006 | COLMAR | ENTREPRISE TIERCE | **4601A en cours** (fin dans 6 jours) | Votre adresse de test n'est **pas** un contact de ce contrat |
 | 29950 | ROSHEIM | PAYSAGES MARTIN | 4302A terminée | Contrat terminé |
+
+**Fiches clients** :
+- **BTP EXEMPLE** : contrat cadre **CC-2026-014** en vigueur, transport offert au-delà de 10 jours. Nacelles 12 m : 105 € (1 à 4 jours), 88 € (5 à 19 jours), 75 € (20 jours et plus), par jour et HT.
+- **TRAVAUX AVANCE** : contrat cadre **CC-2025-031 expiré** depuis un mois : ses prix ne s'appliquent plus, la fiche le signale.
+- Les autres clients n'ont pas de contrat cadre.
+
+**Anciens contrats terminés (historique des prix)** : 29900 BRUMATH (BTP EXEMPLE, mini-pelle 4701A, 7 jours à 108 €, il y a 4 mois) ; 29870 BARR (PAYSAGES MARTIN, chargeuse 4303A, 10 jours à 132 €) ; 29910 SELESTAT (CONSTRUCTIONS RISQUE, plaque 4304A, 3 jours à 27 €) ; 28800 WISSEMBOURG (BTP EXEMPLE, mini-pelle 4702A à 70 €, il y a plus de 2 ans) ; 29950 ROSHEIM (PAYSAGES MARTIN, plaque 4302A, 40 jours à 15 €).
+
+**Tarif général** (par jour et HT ; 1 à 4 jours / 5 à 19 jours / 20 jours et plus) : nacelles 12 m 120 / 100 / 85 € ; chargeuses 160 / 140 / 120 € ; plaques vibrantes 30 / 25 / 20 € ; mini-pelles 130 / 115 / 100 €.
 
 **Machines libres au dépôt** : nacelles 12 m 4101A, 4103A, 4104A ; chargeuse 4303A ; plaques vibrantes 4302A, 4304A ; mini-pelles 4701A, 4702A. Les nouveaux contrats prennent d'abord les machines du dépôt. Une machine louée n'est proposée que si elle rentre au moins la veille de la livraison.
 

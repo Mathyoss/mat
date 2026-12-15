@@ -78,6 +78,8 @@ ${tableau([
   ['Machine', j.Machine],
 ])}
 
+${vide(j['Fiche client BLG']) ? '' : `${titre('🏢 Fiche client BLG (contrat cadre, prix négociés)')}${encadre(j['Fiche client BLG'], { mono: true })}`}
+
 ${blocActions}
 
 ${commentaires.length ? `${titre(`📝 Commentaires internes BLG (${esc(j['Commentaires – état'])})`)}${encadre(commentaires.join('\n'), { mono: true })}` : ''}
